@@ -178,7 +178,6 @@ export default function App() {
         onToggleDark={() => setDarkMode((d) => !d)}
         onBackHome={chat.resetToIdle}
         onRequeue={() => chat.joinQueue(country, mood, undefined, nearest, activeCoords)}
-        onCreateInviteRoom={handleCreateInviteRoom}
         onLeaveQueue={chat.leaveQueue}
         onSendMessage={chat.sendMessage}
         onSendSticker={chat.sendSticker}

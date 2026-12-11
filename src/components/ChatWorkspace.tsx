@@ -52,7 +52,6 @@ interface ChatWorkspaceProps {
   onToggleDark: () => void;
   onBackHome: () => void;
   onRequeue: () => void;
-  onCreateInviteRoom: () => void;
   onLeaveQueue: () => void;
   onSendMessage: (text: string) => void;
   onSendSticker: (stickerId: string) => void;
@@ -148,7 +147,6 @@ export function ChatWorkspace({
   onToggleDark,
   onBackHome,
   onRequeue,
-  onCreateInviteRoom,
   onLeaveQueue,
   onSendMessage,
   onSendSticker,
@@ -560,12 +558,6 @@ export function ChatWorkspace({
                   </p>
                 </div>
 
-                {connected && (
-                  <p className="text-xs font-mono text-[#666662] dark:text-[#969690]">
-                    {c.queueStatus(stats.onlineCount, stats.queueCount)}
-                  </p>
-                )}
-
                 {queueInviteCode && typeof window !== 'undefined' && (
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
@@ -591,23 +583,6 @@ export function ChatWorkspace({
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>{c.openSecondTab}</span>
                     </a>
-                  </div>
-                )}
-
-                {!queueInviteCode && connected && stats.queueCount <= 1 && waitSeconds >= 5 && (
-                  <div className="space-y-2 pt-1">
-                    <p className="text-xs text-[#666662] dark:text-[#969690]">
-                      {lang === 'en'
-                        ? 'No one else is searching right now. You can keep waiting or open a 2-tab invite link.'
-                        : 'Belum ada pengguna lain di antrean saat ini. Tetap tunggu di sini atau buat tautan uji 2 tab.'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={onCreateInviteRoom}
-                      className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline underline-offset-4 cursor-pointer"
-                    >
-                      {copy.landing.createTestRoom}
-                    </button>
                   </div>
                 )}
 
