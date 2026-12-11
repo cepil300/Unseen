@@ -16,6 +16,17 @@
     overflow-x: clip;
   }
 
+  *,
+  *::before,
+  *::after {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }

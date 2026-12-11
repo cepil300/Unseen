@@ -309,15 +309,15 @@ export function ChatWorkspace({
   };
 
   return (
-    <div className="fixed inset-x-0 top-[var(--vv-top,0px)] h-[var(--vv-height,100dvh)] flex flex-col overflow-hidden bg-[#FAFAFA] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1]">
+    <div className="fixed inset-x-0 top-[var(--vv-top,0px)] h-[var(--vv-height,100dvh)] flex flex-col overflow-hidden bg-[#E5E8EF] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1]">
       {/* Borderless Minimalist Top Bar */}
-      <header className="relative z-30 shrink-0 min-h-[56px] sm:h-16 bg-[#FAFAFA]/90 dark:bg-[#0B0B0B]/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="relative z-30 shrink-0 min-h-[56px] sm:h-16 bg-[#E5E8EF]/90 dark:bg-[#0B0B0B]/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
           <button
             type="button"
             onClick={onBackHome}
             aria-label={c.backHome}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-[#F0F0EC] dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -352,7 +352,7 @@ export function ChatWorkspace({
             <button
               type="button"
               onClick={onSkipChat}
-              className="min-h-[40px] px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-xl bg-[#F0F0EC] dark:bg-[#161614] text-[#111111] dark:text-[#F3F3F1] hover:bg-[#E5E5DF] dark:hover:bg-[#22221F] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-xl bg-white/80 dark:bg-[#161614] text-[#111111] dark:text-[#F3F3F1] hover:bg-white dark:hover:bg-[#22221F] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SkipForward className="w-3.5 h-3.5" />
               <span>{c.skip}</span>
@@ -366,7 +366,7 @@ export function ChatWorkspace({
                 type="button"
                 onClick={() => setShowReportModal(true)}
                 aria-label={c.report}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl text-[#666662] dark:text-[#969690] hover:bg-[#F0F0EC] dark:hover:bg-[#161614] hover:text-[#DC2626] transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#DC2626] transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Flag className="w-3.5 h-3.5" />
                 <span>{c.report}</span>
@@ -374,7 +374,7 @@ export function ChatWorkspace({
             )}
 
             <div
-              className="flex items-center gap-0.5 p-1 bg-[#F0F0EC] dark:bg-[#161614] rounded-xl shrink-0"
+              className="flex items-center gap-0.5 p-1 bg-white/70 dark:bg-[#161614] rounded-xl shrink-0"
               role="group"
               aria-label="Language selector"
             >
@@ -408,7 +408,7 @@ export function ChatWorkspace({
               type="button"
               onClick={onToggleDark}
               aria-label={darkMode ? copy.landing.light : copy.landing.dark}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-[#F0F0EC] dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -421,7 +421,7 @@ export function ChatWorkspace({
               onClick={() => setShowMobileMenu((v) => !v)}
               aria-label={lang === 'en' ? 'More options' : 'Opsi lainnya'}
               aria-expanded={showMobileMenu}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-[#F0F0EC] dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
@@ -504,7 +504,7 @@ export function ChatWorkspace({
           } flex flex-col min-h-0 h-full`}
         >
           {activeGame && (
-            <div className="lg:hidden px-2 py-2 max-h-[48dvh] overflow-y-auto">
+            <div className="lg:hidden shrink-0 px-1.5 sm:px-2 pt-1 pb-1.5 max-h-[64%] overflow-y-auto no-scrollbar">
               <MiniGamesPanel
                 lang={lang}
                 game={activeGame}
@@ -569,7 +569,7 @@ export function ChatWorkspace({
                           window.setTimeout(() => setCopiedInvite(false), 2000);
                         }).catch(() => {});
                       }}
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F0F0EC] dark:bg-[#161614] hover:bg-[#E5E5DF] dark:hover:bg-[#22221F] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#22221F] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       {copiedInvite ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedInvite ? c.copiedLink : c.copyLink}</span>
@@ -599,13 +599,13 @@ export function ChatWorkspace({
             </div>
           ) : (
             /* Borderless Message Stream */
-            <div className="flex-1 min-h-0 overflow-y-auto px-2 sm:px-4 py-4 sm:py-5 space-y-3.5">
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-2 sm:px-4 py-4 sm:py-5 space-y-3.5">
               {messages.map((msg) => {
                 if (msg.kind === 'prompt') {
                   return (
                     <div
                       key={msg.id}
-                      className="mx-auto max-w-lg my-3 px-5 py-4 rounded-2xl bg-[#F2F2EF] dark:bg-[#141412] text-center space-y-1.5"
+                      className="mx-auto max-w-lg my-3 px-5 py-4 rounded-2xl bg-white/90 dark:bg-[#141412] text-center space-y-1.5"
                     >
                       <p className="text-[11px] font-mono text-[#2563EB] dark:text-[#60A5FA]">
                         {msg.promptCategory ? c.promptLabels[msg.promptCategory] : ''}
@@ -651,7 +651,7 @@ export function ChatWorkspace({
                       className={`max-w-[82%] sm:max-w-[75%] px-4 py-2.5 text-sm leading-relaxed break-words ${
                         isMe
                           ? 'bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] rounded-2xl rounded-br-sm'
-                          : 'bg-[#EEEEEC] dark:bg-[#171715] text-[#111111] dark:text-[#F3F3F1] rounded-2xl rounded-bl-sm'
+                          : 'bg-white dark:bg-[#171715] text-[#111111] dark:text-[#F3F3F1] rounded-2xl rounded-bl-sm'
                       }`}
                     >
                       {msg.text}
@@ -662,7 +662,7 @@ export function ChatWorkspace({
 
               {partnerTyping && phase === 'matched' && (
                 <div className="flex justify-start">
-                  <div className="px-3.5 py-2 rounded-2xl rounded-bl-sm bg-[#EEEEEC] dark:bg-[#171715] text-xs text-[#666662] dark:text-[#969690]">
+                  <div className="px-3.5 py-2 rounded-2xl rounded-bl-sm bg-white dark:bg-[#171715] text-xs text-[#666662] dark:text-[#969690]">
                     {c.typing}
                   </div>
                 </div>
@@ -692,7 +692,7 @@ export function ChatWorkspace({
                     <button
                       type="button"
                       onClick={onBackHome}
-                      className="min-h-[44px] px-5 py-2 text-sm font-medium bg-[#F0F0EC] dark:bg-[#161614] hover:bg-[#E5E5DF] dark:hover:bg-[#1F1F1C] rounded-2xl transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-5 py-2 text-sm font-medium bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] rounded-2xl transition-colors whitespace-nowrap cursor-pointer"
                     >
                       {c.returnHome}
                     </button>
@@ -738,7 +738,7 @@ export function ChatWorkspace({
               )}
 
               {phase === 'matched' && showStickers && (
-                <div className="mx-2 sm:mx-4 mb-2 px-3 sm:px-4 py-3 rounded-2xl bg-[#F2F2EF] dark:bg-[#141412]">
+                <div className="mx-2 sm:mx-4 mb-2 px-3 sm:px-4 py-3 rounded-2xl bg-white/85 dark:bg-[#141412]">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-semibold text-[#666662] dark:text-[#969690]">
                       {c.stickerPickerTitle}
@@ -752,7 +752,7 @@ export function ChatWorkspace({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto">
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto no-scrollbar">
                     {STICKERS.map((st) => {
                       const label = lang === 'en' ? st.labelEn : st.labelId;
                       return (
@@ -765,7 +765,7 @@ export function ChatWorkspace({
                           }}
                           title={label}
                           aria-label={label}
-                          className="p-1.5 rounded-xl bg-[#FAFAFA] dark:bg-[#0B0B0B] hover:bg-white dark:hover:bg-[#1E1E1B] transition-transform active:scale-95 flex items-center justify-center aspect-square cursor-pointer"
+                          className="p-1.5 rounded-xl bg-[#E5E8EF]/65 dark:bg-[#0B0B0B] hover:bg-[#E5E8EF] dark:hover:bg-[#1E1E1B] transition-transform active:scale-95 flex items-center justify-center aspect-square cursor-pointer"
                         >
                           <img
                             src={st.src}
@@ -793,7 +793,7 @@ export function ChatWorkspace({
                   className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
                     showTray
                       ? 'bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
-                      : 'bg-[#F0F0EC] dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
+                      : 'bg-white/85 dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:bg-white hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
                   }`}
                 >
                   <Gamepad2 className="w-4 h-4" />
@@ -811,7 +811,7 @@ export function ChatWorkspace({
                   className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
                     showStickers
                       ? 'bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
-                      : 'bg-[#F0F0EC] dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
+                      : 'bg-white/85 dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:bg-white hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
                   }`}
                 >
                   <Sticker className="w-4 h-4" />
@@ -830,7 +830,7 @@ export function ChatWorkspace({
                   }}
                   maxLength={1000}
                   placeholder={phase === 'matched' ? c.inputPlaceholder : c.searchingPlaceholder}
-                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-[#F0F0EC] dark:bg-[#161614] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-50"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-white dark:bg-[#161614] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-55"
                 />
 
                 <button

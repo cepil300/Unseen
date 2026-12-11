@@ -11,7 +11,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
   const tray = getCopy(lang).chat.tray;
 
   return (
-    <div className="px-3 sm:px-4 py-3 bg-[#FAFAFA] dark:bg-[#0B0B0B]">
+    <div className="px-3 sm:px-4 py-3 bg-transparent">
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {/* Tic-Tac-Toe Monochrome Line Illustration */}
         <button
@@ -19,7 +19,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
           onClick={() => onStartGame('tictactoe')}
           aria-label={tray.tictactoe}
           title={tray.tictactoe}
-          className="group p-2.5 rounded-2xl bg-[#F1F1EE] dark:bg-[#161614] hover:bg-[#E7E7E3] dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
+          className="group p-2.5 rounded-2xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
         >
           <svg viewBox="0 0 64 48" className="w-full h-11" aria-hidden="true">
             <line x1="24" y1="6" x2="24" y2="42" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.75" strokeLinecap="round" />
@@ -41,7 +41,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
           onClick={() => onStartGame('connect4')}
           aria-label={tray.connect4}
           title={tray.connect4}
-          className="group p-2.5 rounded-2xl bg-[#F1F1EE] dark:bg-[#161614] hover:bg-[#E7E7E3] dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
+          className="group p-2.5 rounded-2xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
         >
           <svg viewBox="0 0 64 48" className="w-full h-11" aria-hidden="true">
             <rect x="8" y="6" width="48" height="36" rx="6" fill="none" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1.6" />
@@ -67,7 +67,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
           onClick={() => onStartGame('rps')}
           aria-label={tray.rps}
           title={tray.rps}
-          className="group p-2.5 rounded-2xl bg-[#F1F1EE] dark:bg-[#161614] hover:bg-[#E7E7E3] dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
+          className="group p-2.5 rounded-2xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
         >
           <svg viewBox="0 0 64 48" className="w-full h-11" aria-hidden="true">
             <circle cx="20" cy="29" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -90,7 +90,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
           onClick={() => onSendPrompt('icebreaker')}
           aria-label={tray.icebreaker}
           title={tray.icebreaker}
-          className="group p-2.5 rounded-2xl bg-[#F1F1EE] dark:bg-[#161614] hover:bg-[#E7E7E3] dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
+          className="group p-2.5 rounded-2xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
         >
           <svg viewBox="0 0 64 48" className="w-full h-11" aria-hidden="true">
             <rect x="13" y="8" width="38" height="26" rx="7" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -107,7 +107,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
           onClick={() => onSendPrompt('would_you_rather')}
           aria-label={tray.wyr}
           title={tray.wyr}
-          className="group p-2.5 rounded-2xl bg-[#F1F1EE] dark:bg-[#161614] hover:bg-[#E7E7E3] dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
+          className="group p-2.5 rounded-2xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
         >
           <svg viewBox="0 0 64 48" className="w-full h-11" aria-hidden="true">
             <rect x="8" y="10" width="21" height="28" rx="4" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -130,7 +130,7 @@ export function GamePickerGrid({ lang, onStartGame, onSendPrompt }: GamePickerGr
           onClick={() => onSendPrompt('hot_takes')}
           aria-label={tray.hotTakes}
           title={tray.hotTakes}
-          className="group p-2.5 rounded-2xl bg-[#F1F1EE] dark:bg-[#161614] hover:bg-[#E7E7E3] dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
+          className="group p-2.5 rounded-2xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] text-[#111111] dark:text-[#F3F3F1] transition-colors flex flex-col items-center gap-1.5 cursor-pointer"
         >
           <svg viewBox="0 0 64 48" className="w-full h-11" aria-hidden="true">
             <path
