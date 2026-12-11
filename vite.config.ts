@@ -13,7 +13,8 @@ function normalizeBasePath(raw?: string): string {
 }
 
 export default defineConfig(() => {
-  const base = normalizeBasePath(process.env.VITE_BASE_PATH);
+  const envBase = process.env.VITE_BASE_PATH;
+  const base = normalizeBasePath(envBase === '/Unseen/' || envBase === '/Unseen' ? '/' : envBase || '/');
 
   return {
     base,
