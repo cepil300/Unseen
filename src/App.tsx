@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import type { GeoCoords, Language, MoodPreference } from '../shared/types.ts';
 import { useChatSocket } from './hooks/useChatSocket.ts';
 import { getCopy } from './i18n/translations.ts';
-import { getGeoApiUrl } from './config/endpoints.ts';
+import { resolveClientGeo } from './lib/chatLogic.ts';
 import { LandingView } from './components/LandingView.tsx';
 import { ChatWorkspace } from './components/ChatWorkspace.tsx';
 
@@ -70,9 +70,8 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch(getGeoApiUrl())
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { country?: string; coords?: GeoCoords } | null) => {
+    resolveClientGeo()
+      .then((data) => {
         if (!active || !data) return;
         if (data.country) setCountry(data.country);
         if (data.coords && typeof data.coords.lat === 'number' && typeof data.coords.lng === 'number') {
@@ -80,7 +79,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Fallback to server-side WebSocket IP resolution
+        // Ignore geo errors
       });
     return () => {
       active = false;

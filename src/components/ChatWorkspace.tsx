@@ -26,7 +26,7 @@ import type {
 } from '../../shared/types.ts';
 import type { ChatPhase } from '../hooks/useChatSocket.ts';
 import { getCopy } from '../i18n/translations.ts';
-import { isStaticHostingWithoutBackend } from '../config/endpoints.ts';
+import { isSupabaseConfigured } from '../config/supabase.ts';
 import { STICKERS, STICKER_MAP } from '../data/stickers.ts';
 import { GamePickerGrid } from './GamePickerGrid.tsx';
 import { MiniGamesPanel } from './MiniGamesPanel.tsx';
@@ -187,7 +187,7 @@ export function ChatWorkspace({
       setShowOfflineNotice(false);
       return;
     }
-    if (isStaticHostingWithoutBackend()) {
+    if (!isSupabaseConfigured()) {
       setShowOfflineNotice(true);
       return;
     }
@@ -591,10 +591,10 @@ export function ChatWorkspace({
 
                 {!connected && showOfflineNotice && (
                   <p className="text-xs text-[#DC2626] dark:text-[#F87171] leading-relaxed">
-                    {isStaticHostingWithoutBackend()
+                    {!isSupabaseConfigured()
                       ? lang === 'en'
-                        ? 'Chat server is not connected. GitHub Pages only hosts static files — set VITE_SERVER_URL to your backend server URL.'
-                        : 'Server obrolan belum terhubung. GitHub Pages hanya menghosting tampilan statis — pasang URL server backend di variabel VITE_SERVER_URL.'
+                        ? 'Supabase Realtime is not configured yet. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to connect.'
+                        : 'Supabase Realtime belum dikonfigurasi. Pasang variabel VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY untuk terhubung.'
                       : c.wsConnecting}
                   </p>
                 )}

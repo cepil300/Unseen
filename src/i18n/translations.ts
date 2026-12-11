@@ -122,7 +122,7 @@ export const TRANSLATIONS = {
           : `Menghubungkan kamu dengan orang asing dari ${country} yang sedang online.`,
       sameCountry: 'Negara sama',
       approxKm: (km: number) => `~${km} km`,
-      wsConnecting: 'Menghubungkan ke server WebSocket...',
+      wsConnecting: 'Menghubungkan ke Supabase Realtime...',
       queueStatus: (online: number, queue: number) =>
         `${online} orang online · ${queue} dalam antrean`,
       copyLink: 'Salin Tautan Ruang',
@@ -350,7 +350,7 @@ export const TRANSLATIONS = {
           : `Matching you with a stranger in ${country} who is currently online.`,
       sameCountry: 'Same country',
       approxKm: (km: number) => `~${km} km`,
-      wsConnecting: 'Connecting to WebSocket server...',
+      wsConnecting: 'Connecting to Supabase Realtime...',
       queueStatus: (online: number, queue: number) =>
         `${online} online · ${queue} waiting`,
       copyLink: 'Copy Room Link',
