@@ -99,7 +99,8 @@ export type ServerEvent =
   | { type: 'socials_state'; payload: SocialSwapStatus }
   | { type: 'partner_left'; payload: { reason: 'skipped' | 'disconnected' | 'reported' } }
   | { type: 'banned'; payload: { until: number; reason: string } }
-  | { type: 'error'; payload: { message: string } };
+  | { type: 'error'; payload: { message: string } }
+  | { type: 'pong' };
 
 export type ClientEvent =
   | { type: 'register'; payload: { browserId: string; country: string; lang?: Language } }
@@ -126,4 +127,5 @@ export type ClientEvent =
   | { type: 'close_game' }
   | { type: 'submit_social'; payload: { platform: string; handle: string } }
   | { type: 'skip_chat' }
-  | { type: 'report_partner'; payload: { reason: string } };
+  | { type: 'report_partner'; payload: { reason: string } }
+  | { type: 'ping' };

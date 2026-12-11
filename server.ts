@@ -146,22 +146,31 @@ function mapCountryCodeToDisplay(code: string, fallbackName?: string): string {
   return 'Global / Lainnya';
 }
 
+function normalizeIpAddress(raw: string): string {
+  const trimmed = raw.trim().replace(/^::ffff:/i, '');
+  const bracketedIpv6 = trimmed.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketedIpv6) return bracketedIpv6[1];
+  const ipv4WithPort = trimmed.match(/^(\d+\.\d+\.\d+\.\d+):\d+$/);
+  if (ipv4WithPort) return ipv4WithPort[1];
+  return trimmed;
+}
+
 function extractClientIp(req: http.IncomingMessage): string {
   const cfIp = req.headers['cf-connecting-ip'];
-  if (typeof cfIp === 'string' && cfIp.trim()) return cfIp.trim();
+  if (typeof cfIp === 'string' && cfIp.trim()) return normalizeIpAddress(cfIp);
 
   const forwarded = req.headers['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
     const first = forwarded.split(',')[0]?.trim();
-    if (first) return first.replace(/^::ffff:/i, '');
+    if (first) return normalizeIpAddress(first);
   }
 
   const realIp = req.headers['x-real-ip'];
   if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim().replace(/^::ffff:/i, '');
+    return normalizeIpAddress(realIp);
   }
 
-  return (req.socket?.remoteAddress || '').replace(/^::ffff:/i, '');
+  return normalizeIpAddress(req.socket?.remoteAddress || '');
 }
 
 function isPrivateOrLoopbackIp(ip: string): boolean {
@@ -183,7 +192,6 @@ function fallbackCountryFromAcceptLanguage(req: http.IncomingMessage): IpGeoResu
   if (acceptLang.includes('en-sg')) return { country: 'Singapura', countryCode: 'SG', coords: COUNTRY_COORDS.Singapura };
   if (acceptLang.includes('en-au')) return { country: 'Australia', countryCode: 'AU', coords: COUNTRY_COORDS.Australia };
   if (acceptLang.includes('en-gb')) return { country: 'Inggris', countryCode: 'GB', coords: COUNTRY_COORDS.Inggris };
-  if (acceptLang.includes('en-us')) return { country: 'Amerika Serikat', countryCode: 'US', coords: COUNTRY_COORDS['Amerika Serikat'] };
   return { country: 'Indonesia', countryCode: 'ID', coords: COUNTRY_COORDS.Indonesia };
 }
 
@@ -217,7 +225,7 @@ async function resolveIpGeo(req: http.IncomingMessage): Promise<IpGeoResult> {
     return cached.value;
   }
 
-  // 3. Query public IP geolocation service with tight timeout
+  // 3. Query public IP geolocation services with tight timeouts
   try {
     const url = publicIp ? `https://ipwho.is/${encodeURIComponent(publicIp)}` : 'https://ipwho.is/';
     const response = await fetch(url, { signal: AbortSignal.timeout(1500) });
@@ -236,6 +244,35 @@ async function resolveIpGeo(req: http.IncomingMessage): Promise<IpGeoResult> {
           typeof data.latitude === 'number' && typeof data.longitude === 'number'
             ? { lat: data.latitude, lng: data.longitude }
             : COUNTRY_COORDS[country];
+        const result: IpGeoResult = { country, countryCode: code, coords };
+        if (ipGeoCache.size > 5000) ipGeoCache.clear();
+        ipGeoCache.set(cacheKey, { value: result, expiresAt: Date.now() + 1000 * 60 * 60 });
+        return result;
+      }
+    }
+  } catch {
+    // Try secondary geo provider
+  }
+
+  try {
+    const geoJsUrl = publicIp
+      ? `https://get.geojs.io/v1/ip/geo/${encodeURIComponent(publicIp)}.json`
+      : 'https://get.geojs.io/v1/ip/geo.json';
+    const response = await fetch(geoJsUrl, { signal: AbortSignal.timeout(1500) });
+    if (response.ok) {
+      const data = (await response.json()) as {
+        country?: string;
+        country_code?: string;
+        latitude?: string;
+        longitude?: string;
+      };
+      if (data.country_code) {
+        const code = data.country_code.toUpperCase();
+        const country = mapCountryCodeToDisplay(code, data.country);
+        const lat = Number(data.latitude);
+        const lng = Number(data.longitude);
+        const coords =
+          Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : COUNTRY_COORDS[country];
         const result: IpGeoResult = { country, countryCode: code, coords };
         if (ipGeoCache.size > 5000) ipGeoCache.clear();
         ipGeoCache.set(cacheKey, { value: result, expiresAt: Date.now() + 1000 * 60 * 60 });
@@ -823,6 +860,11 @@ async function startServer(): Promise<void> {
       try {
         event = JSON.parse(String(raw)) as ClientEvent;
       } catch {
+        return;
+      }
+
+      if (event.type === 'ping') {
+        sendToClient(session, { type: 'pong' });
         return;
       }
 

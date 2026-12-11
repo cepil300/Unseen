@@ -23,6 +23,7 @@ import type {
 } from '../../shared/types.ts';
 import type { ChatPhase } from '../hooks/useChatSocket.ts';
 import { getCopy } from '../i18n/translations.ts';
+import { isStaticHostingWithoutBackend } from '../config/endpoints.ts';
 import { STICKERS, STICKER_MAP } from '../data/stickers.ts';
 import { GamePickerGrid } from './GamePickerGrid.tsx';
 import { MiniGamesPanel } from './MiniGamesPanel.tsx';
@@ -167,11 +168,27 @@ export function ChatWorkspace({
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportReason, setReportReason] = useState<string>(c.reportModal.reasons[0]);
+  const [showOfflineNotice, setShowOfflineNotice] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (connected) {
+      setShowOfflineNotice(false);
+      return;
+    }
+    if (isStaticHostingWithoutBackend()) {
+      setShowOfflineNotice(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowOfflineNotice(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [connected]);
 
   useEffect(() => {
     setReportReason(c.reportModal.reasons[0]);
@@ -478,6 +495,16 @@ export function ChatWorkspace({
                 >
                   <TypingText text={queueInviteCode ? c.waitingInviteTitle : c.waitingQueueTitle} />
                 </h2>
+
+                {!connected && showOfflineNotice && (
+                  <p className="text-xs text-[#DC2626] dark:text-[#F87171] leading-relaxed">
+                    {isStaticHostingWithoutBackend()
+                      ? lang === 'en'
+                        ? 'Chat server is not connected. GitHub Pages only hosts static files — set VITE_SERVER_URL to your backend server URL.'
+                        : 'Server obrolan belum terhubung. GitHub Pages hanya menghosting tampilan statis — pasang URL server backend di variabel VITE_SERVER_URL.'
+                      : c.wsConnecting}
+                  </p>
+                )}
               </div>
             </div>
           ) : (

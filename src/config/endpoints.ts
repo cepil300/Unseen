@@ -18,3 +18,9 @@ export function getWebSocketUrl(): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}/ws`;
 }
+
+export function isStaticHostingWithoutBackend(): boolean {
+  if (normalizedServerUrl) return false;
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.endsWith('.github.io');
+}

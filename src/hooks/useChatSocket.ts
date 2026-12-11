@@ -44,6 +44,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     nearest?: boolean;
     coords?: GeoCoords;
   }>({ country: initialCountry, mood: 'any' });
+  const pendingJoinRef = useRef<{
+    country: string;
+    mood: MoodPreference;
+    inviteCode?: string;
+    lang?: Language;
+    nearest?: boolean;
+    coords?: GeoCoords;
+  } | null>(null);
 
   const [connected, setConnected] = useState(false);
   const [phase, setPhase] = useState<ChatPhase>('idle');
@@ -100,6 +108,17 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             payload: { browserId, country: countryRef.current, lang: langRef.current },
           } satisfies ClientEvent),
         );
+        if (pendingJoinRef.current) {
+          ws.send(
+            JSON.stringify({
+              type: 'join_queue',
+              payload: {
+                ...pendingJoinRef.current,
+                lang: langRef.current,
+              },
+            } satisfies ClientEvent),
+          );
+        }
       };
 
       ws.onmessage = (evt) => {
@@ -123,10 +142,12 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             setPartnerTyping(false);
             break;
           case 'queue_cancelled':
+            pendingJoinRef.current = null;
             setPhase('idle');
             setQueueInviteCode(undefined);
             break;
           case 'matched':
+            pendingJoinRef.current = null;
             setPhase('matched');
             setPartnerCountry(data.payload.partnerCountry);
             setPartnerMood(data.payload.partnerMood);
@@ -170,6 +191,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             break;
           case 'partner_left': {
             const params = lastSearchRef.current;
+            const rejoinPayload = {
+              country: params.country || countryRef.current,
+              mood: params.mood || 'any',
+              lang: langRef.current,
+              nearest: params.nearest,
+              coords: params.coords,
+            };
+            pendingJoinRef.current = rejoinPayload;
             setPhase('queued');
             setQueueInviteCode(undefined);
             setPartnerTyping(false);
@@ -181,21 +210,18 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               ws.send(
                 JSON.stringify({
                   type: 'join_queue',
-                  payload: {
-                    country: params.country || countryRef.current,
-                    mood: params.mood || 'any',
-                    lang: langRef.current,
-                    nearest: params.nearest,
-                    coords: params.coords,
-                  },
+                  payload: rejoinPayload,
                 } satisfies ClientEvent),
               );
             }
             break;
           }
           case 'banned':
+            pendingJoinRef.current = null;
             setBanInfo(data.payload);
             setPhase('idle');
+            break;
+          case 'pong':
             break;
           default:
             break;
@@ -212,8 +238,16 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
     connect();
 
+    const pingInterval = window.setInterval(() => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'ping' } satisfies ClientEvent));
+      }
+    }, 20000);
+
     return () => {
       unmounted = true;
+      window.clearInterval(pingInterval);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       if (wsRef.current) wsRef.current.close();
     };
@@ -232,6 +266,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       coords?: GeoCoords,
     ) => {
       lastSearchRef.current = { country, mood, nearest, coords };
+      const joinPayload = {
+        country,
+        mood,
+        inviteCode,
+        lang: langRef.current,
+        nearest,
+        coords,
+      };
+      pendingJoinRef.current = joinPayload;
       setPhase('queued');
       setQueueInviteCode(inviteCode);
       setMessages([]);
@@ -250,20 +293,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       });
       sendEvent({
         type: 'join_queue',
-        payload: {
-          country,
-          mood,
-          inviteCode,
-          lang: langRef.current,
-          nearest,
-          coords,
-        },
+        payload: joinPayload,
       });
     },
     [sendEvent],
   );
 
   const leaveQueue = useCallback(() => {
+    pendingJoinRef.current = null;
     sendEvent({ type: 'leave_queue' });
     setPhase('idle');
   }, [sendEvent]);
@@ -345,6 +382,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
   const skipChat = useCallback(() => {
     const params = lastSearchRef.current;
+    const rejoinPayload = {
+      country: params.country || countryRef.current,
+      mood: params.mood || 'any',
+      lang: langRef.current,
+      nearest: params.nearest,
+      coords: params.coords,
+    };
+    pendingJoinRef.current = rejoinPayload;
     sendEvent({ type: 'skip_chat' });
     setPhase('queued');
     setQueueInviteCode(undefined);
@@ -356,19 +401,21 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     setEndReason('self_skipped');
     sendEvent({
       type: 'join_queue',
-      payload: {
-        country: params.country || countryRef.current,
-        mood: params.mood || 'any',
-        lang: langRef.current,
-        nearest: params.nearest,
-        coords: params.coords,
-      },
+      payload: rejoinPayload,
     });
   }, [sendEvent]);
 
   const reportPartner = useCallback(
     (reason: string) => {
       const params = lastSearchRef.current;
+      const rejoinPayload = {
+        country: params.country || countryRef.current,
+        mood: params.mood || 'any',
+        lang: langRef.current,
+        nearest: params.nearest,
+        coords: params.coords,
+      };
+      pendingJoinRef.current = rejoinPayload;
       sendEvent({ type: 'report_partner', payload: { reason } });
       setPhase('queued');
       setQueueInviteCode(undefined);
@@ -380,19 +427,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       setEndReason('reported');
       sendEvent({
         type: 'join_queue',
-        payload: {
-          country: params.country || countryRef.current,
-          mood: params.mood || 'any',
-          lang: langRef.current,
-          nearest: params.nearest,
-          coords: params.coords,
-        },
+        payload: rejoinPayload,
       });
     },
     [sendEvent],
   );
 
   const resetToIdle = useCallback(() => {
+    pendingJoinRef.current = null;
     if (phase === 'queued') {
       sendEvent({ type: 'leave_queue' });
     } else if (phase === 'matched') {
