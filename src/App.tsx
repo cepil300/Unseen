@@ -127,7 +127,7 @@ export default function App() {
     const roomCode = params.get('room');
     if (roomCode && chat.phase === 'idle') {
       chat.joinQueue(country, mood, roomCode, nearest, activeCoords);
-      window.history.replaceState({}, '', '/');
+      window.history.replaceState({}, '', window.location.pathname);
     }
   }, [chat.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
