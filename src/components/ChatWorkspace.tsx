@@ -586,16 +586,6 @@ export function ChatWorkspace({
                   </div>
                 )}
 
-                <div>
-                  <button
-                    type="button"
-                    onClick={onLeaveQueue}
-                    className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-xl text-[#666662] dark:text-[#969690] hover:bg-[#F0F0EC] dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors cursor-pointer"
-                  >
-                    {c.cancelSearch}
-                  </button>
-                </div>
-
                 {!connected && showOfflineNotice && (
                   <p className="text-xs text-[#DC2626] dark:text-[#F87171] leading-relaxed">
                     {!isSupabaseConfigured()
