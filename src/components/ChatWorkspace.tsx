@@ -206,6 +206,38 @@ export function ChatWorkspace({
   }, [messages, partnerTyping, phase]);
 
   useEffect(() => {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+
+    const syncViewport = () => {
+      if (vv) {
+        root.style.setProperty('--vv-height', `${Math.round(vv.height)}px`);
+        root.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+      } else {
+        root.style.setProperty('--vv-height', `${window.innerHeight}px`);
+        root.style.setProperty('--vv-top', '0px');
+      }
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+      messagesEndRef.current?.scrollIntoView({ block: 'end' });
+    };
+
+    syncViewport();
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+
+    return () => {
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      root.style.removeProperty('--vv-height');
+      root.style.removeProperty('--vv-top');
+    };
+  }, []);
+
+  useEffect(() => {
     setShowMobileMenu(false);
     setCopiedInvite(false);
     if (phase === 'matched') {
@@ -279,7 +311,7 @@ export function ChatWorkspace({
   };
 
   return (
-    <div className="h-[100dvh] flex flex-col overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1]">
+    <div className="fixed inset-x-0 top-[var(--vv-top,0px)] h-[var(--vv-height,100dvh)] flex flex-col overflow-hidden bg-[#FAFAFA] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1]">
       {/* Borderless Minimalist Top Bar */}
       <header className="relative z-30 shrink-0 min-h-[56px] sm:h-16 bg-[#FAFAFA]/90 dark:bg-[#0B0B0B]/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
@@ -467,11 +499,11 @@ export function ChatWorkspace({
       </header>
 
       {/* Main Chat Canvas (Active Immediately on Start) */}
-      <div className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-2 sm:px-6 py-1 sm:py-2 grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-2 sm:px-6 py-1 sm:py-2 grid grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-12 gap-5">
         <div
           className={`${
             activeGame ? 'lg:col-span-7' : 'lg:col-span-12 max-w-3xl mx-auto w-full'
-          } flex flex-col min-h-0`}
+          } flex flex-col min-h-0 h-full`}
         >
           {activeGame && (
             <div className="lg:hidden px-2 py-2 max-h-[48dvh] overflow-y-auto">
@@ -826,9 +858,14 @@ export function ChatWorkspace({
                   disabled={phase !== 'matched'}
                   value={inputText}
                   onChange={(e) => handleInputChange(e.target.value)}
+                  onFocus={() => {
+                    window.setTimeout(() => {
+                      messagesEndRef.current?.scrollIntoView({ block: 'end' });
+                    }, 150);
+                  }}
                   maxLength={1000}
                   placeholder={phase === 'matched' ? c.inputPlaceholder : c.searchingPlaceholder}
-                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-sm bg-[#F0F0EC] dark:bg-[#161614] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-50"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-[#F0F0EC] dark:bg-[#161614] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-50"
                 />
 
                 <button

@@ -6,6 +6,8 @@
     --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --vv-height: 100dvh;
+    --vv-top: 0px;
   }
 
   html {
