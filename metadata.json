@@ -1,0 +1,6 @@
+{
+  "name": "DuaAsing — Obrolan Anonim & Mini-Game",
+  "description": "Platform obrolan teks anonim satu-lawan-satu tanpa registrasi dengan pemecah kebekuan, mini-game langsung di dalam chat, filter keamanan pesan awal, dan fitur tukar sosial media bersama.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
