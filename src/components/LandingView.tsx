@@ -116,6 +116,13 @@ export function LandingView({
             {copy.landing.headlineBottom}
           </h1>
 
+          <p
+            className="max-w-md mx-auto text-sm sm:text-base text-[#666662] dark:text-[#969690] leading-relaxed"
+            style={{ textWrap: 'balance' }}
+          >
+            {copy.landing.subtitle}
+          </p>
+
           {/* Borderless Action Controls: Primary Start Chat Button */}
           <div className="space-y-4">
             <div className="flex justify-center">

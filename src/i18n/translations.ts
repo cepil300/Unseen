@@ -12,7 +12,7 @@ export const TRANSLATIONS = {
     landing: {
       headlineTop: 'Dua orang asing.',
       headlineBottom: 'Satu obrolan.',
-      subtitle: 'Tanpa akun, tanpa riwayat. Negara terdeteksi otomatis, cukup klik dan mulai berbicara.',
+      subtitle: 'Sampaikan isi pikiranmu tanpa mengungkap siapa dirimu. Obrolan instan, privat, dan anonim',
       countryLabel: 'Negara otomatis',
       nearestLabel: 'Terdekat',
       nearestHintExact: 'Lokasi terdeteksi · Mencari pengguna terdekat',
@@ -240,7 +240,7 @@ export const TRANSLATIONS = {
     landing: {
       headlineTop: 'Two strangers.',
       headlineBottom: 'One chat.',
-      subtitle: 'No accounts, no history. Country is detected automatically — just jump in and talk.',
+      subtitle: 'Say what’s on your mind without revealing who you are. Instant, private, and anonymous conversations',
       countryLabel: 'Automatic country',
       nearestLabel: 'Nearest',
       nearestHintExact: 'Location active · Matching nearest users first',
