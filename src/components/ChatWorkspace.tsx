@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
   Flag,
   Gamepad2,
   Moon,
@@ -49,6 +52,7 @@ interface ChatWorkspaceProps {
   onToggleDark: () => void;
   onBackHome: () => void;
   onRequeue: () => void;
+  onCreateInviteRoom: () => void;
   onLeaveQueue: () => void;
   onSendMessage: (text: string) => void;
   onSendSticker: (stickerId: string) => void;
@@ -144,6 +148,7 @@ export function ChatWorkspace({
   onToggleDark,
   onBackHome,
   onRequeue,
+  onCreateInviteRoom,
   onLeaveQueue,
   onSendMessage,
   onSendSticker,
@@ -169,6 +174,8 @@ export function ChatWorkspace({
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportReason, setReportReason] = useState<string>(c.reportModal.reasons[0]);
   const [showOfflineNotice, setShowOfflineNotice] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [waitSeconds, setWaitSeconds] = useState(0);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<number | null>(null);
@@ -200,6 +207,7 @@ export function ChatWorkspace({
 
   useEffect(() => {
     setShowMobileMenu(false);
+    setCopiedInvite(false);
     if (phase === 'matched') {
       setInputText('');
       inputRef.current?.focus();
@@ -208,6 +216,18 @@ export function ChatWorkspace({
       setShowStickers(false);
     }
   }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'queued') {
+      setWaitSeconds(0);
+      return;
+    }
+    setWaitSeconds(0);
+    const interval = window.setInterval(() => {
+      setWaitSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [phase, queueInviteCode]);
 
   useEffect(() => {
     if (!showMobileMenu) return;
@@ -489,12 +509,85 @@ export function ChatWorkspace({
               <div className="relative z-10 w-full max-w-sm text-center space-y-5">
                 <SearchingIllustration />
 
-                <h2
-                  aria-label={queueInviteCode ? c.waitingInviteTitle : c.waitingQueueTitle}
-                  className="font-display text-lg sm:text-xl font-bold"
-                >
-                  <TypingText text={queueInviteCode ? c.waitingInviteTitle : c.waitingQueueTitle} />
-                </h2>
+                <div className="space-y-2">
+                  <h2
+                    aria-label={queueInviteCode ? c.waitingInviteTitle : c.waitingQueueTitle}
+                    className="font-display text-lg sm:text-xl font-bold"
+                  >
+                    <TypingText text={queueInviteCode ? c.waitingInviteTitle : c.waitingQueueTitle} />
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-[#666662] dark:text-[#969690] leading-relaxed">
+                    {queueInviteCode
+                      ? c.waitingInviteDesc
+                      : waitSeconds >= 3
+                        ? lang === 'en'
+                          ? 'Expanding search across all regions to connect you with anyone online.'
+                          : 'Memperluas pencarian ke semua wilayah agar langsung terhubung dengan yang sedang online.'
+                        : c.waitingQueueDesc(country, nearest)}
+                  </p>
+                </div>
+
+                {connected && (
+                  <p className="text-xs font-mono text-[#666662] dark:text-[#969690]">
+                    {c.queueStatus(stats.onlineCount, stats.queueCount)}
+                  </p>
+                )}
+
+                {queueInviteCode && typeof window !== 'undefined' && (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(queueInviteCode)}`;
+                        navigator.clipboard?.writeText(url).then(() => {
+                          setCopiedInvite(true);
+                          window.setTimeout(() => setCopiedInvite(false), 2000);
+                        }).catch(() => {});
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F0F0EC] dark:bg-[#161614] hover:bg-[#E5E5DF] dark:hover:bg-[#22221F] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {copiedInvite ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedInvite ? c.copiedLink : c.copyLink}</span>
+                    </button>
+                    <a
+                      href={`${window.location.pathname}?room=${encodeURIComponent(queueInviteCode)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{c.openSecondTab}</span>
+                    </a>
+                  </div>
+                )}
+
+                {!queueInviteCode && connected && stats.queueCount <= 1 && waitSeconds >= 5 && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-xs text-[#666662] dark:text-[#969690]">
+                      {lang === 'en'
+                        ? 'No one else is searching right now. You can keep waiting or open a 2-tab invite link.'
+                        : 'Belum ada pengguna lain di antrean saat ini. Tetap tunggu di sini atau buat tautan uji 2 tab.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onCreateInviteRoom}
+                      className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline underline-offset-4 cursor-pointer"
+                    >
+                      {copy.landing.createTestRoom}
+                    </button>
+                  </div>
+                )}
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={onLeaveQueue}
+                    className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-xl text-[#666662] dark:text-[#969690] hover:bg-[#F0F0EC] dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors cursor-pointer"
+                  >
+                    {c.cancelSearch}
+                  </button>
+                </div>
 
                 {!connected && showOfflineNotice && (
                   <p className="text-xs text-[#DC2626] dark:text-[#F87171] leading-relaxed">

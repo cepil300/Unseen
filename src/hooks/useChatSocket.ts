@@ -55,6 +55,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
   const [connected, setConnected] = useState(false);
   const [phase, setPhase] = useState<ChatPhase>('idle');
+  const phaseRef = useRef<ChatPhase>('idle');
+  phaseRef.current = phase;
   const [stats, setStats] = useState<ServerStats>({
     onlineCount: 0,
     queueCount: 0,
@@ -118,6 +120,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               },
             } satisfies ClientEvent),
           );
+        } else if (phaseRef.current === 'matched') {
+          setPartnerTyping(false);
+          setActiveGame(null);
+          setEndReason('disconnected');
+          setPhase('ended');
         }
       };
 

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { ArrowRight, Languages, MapPin, Moon, Sun, X } from 'lucide-react';
-import type { Language } from '../../shared/types.ts';
+import type { Language, ServerStats } from '../../shared/types.ts';
 import { getCopy } from '../i18n/translations.ts';
 import { HeroChatIllustration } from './MinimalIllustrations.tsx';
 
 interface LandingViewProps {
   lang: Language;
   onChangeLang: (lang: Language) => void;
+  connected: boolean;
+  stats: ServerStats;
   nearest: boolean;
   onToggleNearest: () => void;
   darkMode: boolean;
@@ -20,6 +22,8 @@ type InfoTab = 'cara-kerja' | 'mini-game' | 'keamanan' | 'privasi';
 export function LandingView({
   lang,
   onChangeLang,
+  connected,
+  stats,
   nearest,
   onToggleNearest,
   darkMode,
@@ -125,7 +129,7 @@ export function LandingView({
 
           {/* Borderless Action Controls: Primary Start Chat Button */}
           <div className="space-y-4">
-            <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-2.5">
               <button
                 type="button"
                 onClick={onStartChat}
@@ -134,6 +138,16 @@ export function LandingView({
                 <span>{copy.landing.startChat}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+
+              {connected && (
+                <p className="text-xs font-mono text-[#666662] dark:text-[#969690]">
+                  {stats.onlineCount} {copy.landing.online}
+                  {stats.queueCount > 0 &&
+                    ` · ${stats.queueCount} ${lang === 'en' ? 'searching' : 'mencari'}`}
+                  {stats.activeChats > 0 &&
+                    ` · ${stats.activeChats} ${copy.landing.activeChats}`}
+                </p>
+              )}
             </div>
 
             {/* Nearest Toggle & Test Room Row (No Borders) */}

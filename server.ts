@@ -333,6 +333,7 @@ interface ClientSession {
   coords?: GeoCoords;
   inviteCode?: string;
   queuedAt?: number;
+  queueSeq: number;
   roomId?: string;
   lastPartnerBrowserId?: string;
   lastEndedAt?: number;
@@ -692,15 +693,24 @@ function pairClients(a: ClientSession, b: ClientSession): void {
 }
 
 function tryMatchQueue(): void {
+  // Purge any disconnected or stale sessions from the queue
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const c = clients.get(queue[i]);
+    if (!c || c.ws.readyState !== WebSocket.OPEN) {
+      queue.splice(i, 1);
+    }
+  }
+
   if (queue.length < 2) return;
 
-  // 1. Match inviteCode pairs first
+  // 1. Match inviteCode pairs first (case-insensitive)
   for (let i = 0; i < queue.length; i++) {
     const c1 = clients.get(queue[i]);
     if (!c1 || !c1.inviteCode) continue;
+    const code1 = c1.inviteCode.trim().toUpperCase();
     for (let j = i + 1; j < queue.length; j++) {
       const c2 = clients.get(queue[j]);
-      if (c2 && c2.inviteCode === c1.inviteCode) {
+      if (c2 && c2.inviteCode && c2.inviteCode.trim().toUpperCase() === code1) {
         pairClients(c1, c2);
         tryMatchQueue();
         return;
@@ -716,26 +726,13 @@ function tryMatchQueue(): void {
   if (publicClients.length < 2) return;
 
   const now = Date.now();
-  // Build candidate pairs and pick the closest match when nearest mode is enabled
+  // Prefer same-country / nearest matches first, then fall back to global match after 3s wait
   let bestPair: { a: ClientSession; b: ClientSession; dist: number; priority: number } | null = null;
 
   for (let i = 0; i < publicClients.length; i++) {
     const c1 = publicClients[i];
     for (let j = i + 1; j < publicClients.length; j++) {
       const c2 = publicClients[j];
-      // Strictly match users from the same IP-detected country only
-      if (c1.country !== c2.country) {
-        continue;
-      }
-
-      const dist = haversineKm(getSessionCoords(c1), getSessionCoords(c2));
-      const eitherNearest = c1.nearest || c2.nearest;
-      const oldestWait = Math.max(now - (c1.queuedAt || now), now - (c2.queuedAt || now));
-
-      // If someone requested nearest and the only match is far (> 2500 km), hold briefly (3.5s) for closer joiners
-      if (eitherNearest && dist > 2500 && oldestWait < 3500) {
-        continue;
-      }
 
       // Avoid immediately pairing two users who just ended/skipped a session with each other
       const recentlyEndedTogether =
@@ -745,7 +742,22 @@ function tryMatchQueue(): void {
         continue;
       }
 
-      const priority = eitherNearest ? 0 : 1;
+      const sameCountry = c1.country === c2.country;
+      const dist = haversineKm(getSessionCoords(c1), getSessionCoords(c2));
+      const eitherNearest = c1.nearest || c2.nearest;
+      const oldestWait = Math.max(now - (c1.queuedAt || now), now - (c2.queuedAt || now));
+
+      // Hold cross-country matching briefly (3s) so same-country users pair first
+      if (!sameCountry && oldestWait < 3000) {
+        continue;
+      }
+
+      // If someone requested nearest and the only same-country match is far (> 2500 km), hold briefly (3s)
+      if (sameCountry && eitherNearest && dist > 2500 && oldestWait < 3000) {
+        continue;
+      }
+
+      const priority = sameCountry ? (eitherNearest ? 0 : 1) : 2;
       if (
         !bestPair ||
         priority < bestPair.priority ||
@@ -841,6 +853,7 @@ async function startServer(): Promise<void> {
       lang: 'id',
       mood: 'any',
       nearest: false,
+      queueSeq: 0,
     };
     clients.set(connectionId, session);
     broadcastStats();
@@ -869,7 +882,8 @@ async function startServer(): Promise<void> {
       }
 
       if (event.type === 'register') {
-        await geoPromise;
+        await Promise.race([geoPromise, new Promise((resolve) => setTimeout(resolve, 800))]);
+        if (ws.readyState !== WebSocket.OPEN || !clients.has(connectionId)) return;
         session.browserId = event.payload.browserId || connectionId;
         session.country = session.ipDetectedCountry || event.payload.country || 'Indonesia';
         if (event.payload.lang === 'en' || event.payload.lang === 'id') {
@@ -898,7 +912,16 @@ async function startServer(): Promise<void> {
       }
 
       if (event.type === 'join_queue') {
-        await geoPromise;
+        session.queueSeq += 1;
+        const mySeq = session.queueSeq;
+        await Promise.race([geoPromise, new Promise((resolve) => setTimeout(resolve, 800))]);
+        if (
+          ws.readyState !== WebSocket.OPEN ||
+          !clients.has(connectionId) ||
+          session.queueSeq !== mySeq
+        ) {
+          return;
+        }
         if (session.roomId) {
           endRoom(session.roomId, session.connectionId, 'skipped');
         }
@@ -929,6 +952,7 @@ async function startServer(): Promise<void> {
       }
 
       if (event.type === 'leave_queue') {
+        session.queueSeq += 1;
         removeFromQueue(session.connectionId);
         session.queuedAt = undefined;
         session.inviteCode = undefined;
@@ -1208,6 +1232,7 @@ async function startServer(): Promise<void> {
     });
 
     ws.on('close', () => {
+      session.queueSeq += 1;
       removeFromQueue(connectionId);
       if (session.roomId) {
         endRoom(session.roomId, connectionId, 'disconnected');
