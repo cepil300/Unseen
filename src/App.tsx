@@ -200,8 +200,6 @@ export default function App() {
     <LandingView
       lang={lang}
       onChangeLang={setLang}
-      connected={chat.connected}
-      stats={chat.stats}
       nearest={nearest}
       onToggleNearest={() => setNearest((n) => !n)}
       darkMode={darkMode}
