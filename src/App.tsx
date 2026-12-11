@@ -190,7 +190,6 @@ export default function App() {
         onRematchGame={chat.rematchGame}
         onCloseGame={chat.closeGame}
         onSkipChat={chat.skipChat}
-        onReportPartner={chat.reportPartner}
         onClearBlocked={chat.clearBlockedReason}
       />
     );

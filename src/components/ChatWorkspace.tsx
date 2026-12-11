@@ -5,7 +5,6 @@ import {
   Check,
   Copy,
   ExternalLink,
-  Flag,
   Gamepad2,
   Moon,
   MoreVertical,
@@ -64,7 +63,6 @@ interface ChatWorkspaceProps {
   onRematchGame: () => void;
   onCloseGame: () => void;
   onSkipChat: () => void;
-  onReportPartner: (reason: string) => void;
   onClearBlocked: () => void;
 }
 
@@ -159,7 +157,6 @@ export function ChatWorkspace({
   onRematchGame,
   onCloseGame,
   onSkipChat,
-  onReportPartner,
   onClearBlocked,
 }: ChatWorkspaceProps) {
   const copy = getCopy(lang);
@@ -169,8 +166,6 @@ export function ChatWorkspace({
   const [showTray, setShowTray] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const [showReportModal, setShowReportModal] = useState(false);
-  const [reportReason, setReportReason] = useState<string>(c.reportModal.reasons[0]);
   const [showOfflineNotice, setShowOfflineNotice] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [waitSeconds, setWaitSeconds] = useState(0);
@@ -194,10 +189,6 @@ export function ChatWorkspace({
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [connected]);
-
-  useEffect(() => {
-    setReportReason(c.reportModal.reasons[0]);
-  }, [lang, c.reportModal.reasons]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -276,13 +267,13 @@ export function ChatWorkspace({
         setShowMobileMenu(false);
         return;
       }
-      if (e.key === 'Escape' && phase === 'matched' && !showReportModal) {
+      if (e.key === 'Escape' && phase === 'matched') {
         onSkipChat();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [phase, showReportModal, showMobileMenu, onSkipChat]);
+  }, [phase, showMobileMenu, onSkipChat]);
 
   const handleInputChange = (value: string) => {
     setInputText(value);
@@ -300,12 +291,6 @@ export function ChatWorkspace({
     onSendMessage(inputText);
     setInputText('');
     onSendTyping(false);
-  };
-
-  const handleReportSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onReportPartner(reportReason);
-    setShowReportModal(false);
   };
 
   return (
@@ -361,17 +346,6 @@ export function ChatWorkspace({
 
           {/* Desktop Secondary Controls */}
           <div className="hidden md:flex items-center gap-2">
-            {phase === 'matched' && (
-              <button
-                type="button"
-                onClick={() => setShowReportModal(true)}
-                aria-label={c.report}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#DC2626] transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Flag className="w-3.5 h-3.5" />
-                <span>{c.report}</span>
-              </button>
-            )}
 
             <div
               className="flex items-center gap-0.5 p-1 bg-white/70 dark:bg-[#161614] rounded-xl shrink-0"
@@ -476,20 +450,6 @@ export function ChatWorkspace({
                   {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                   <span>{darkMode ? copy.landing.light : copy.landing.dark}</span>
                 </button>
-
-                {phase === 'matched' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMobileMenu(false);
-                      setShowReportModal(true);
-                    }}
-                    className="w-full min-h-[40px] px-3 rounded-xl hover:bg-[#DC2626]/10 text-xs font-medium text-[#DC2626] dark:text-[#F87171] flex items-center gap-2.5 transition-colors cursor-pointer"
-                  >
-                    <Flag className="w-4 h-4" />
-                    <span>{c.report}</span>
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -862,78 +822,6 @@ export function ChatWorkspace({
           </div>
         )}
       </div>
-
-      {/* Borderless Modal: Report */}
-      {showReportModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="report-modal-title"
-        >
-          <div className="w-full max-w-md bg-white dark:bg-[#141412] rounded-3xl p-6 space-y-5 shadow-2xl shadow-black/15 dark:shadow-black/50">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h3 id="report-modal-title" className="font-display text-lg font-bold">
-                  {c.reportModal.title}
-                </h3>
-                <p className="text-xs text-[#666662] dark:text-[#969690] mt-1">
-                  {c.reportModal.desc}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowReportModal(false)}
-                aria-label="Close"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#1E1E1B] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleReportSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                {c.reportModal.reasons.map((reason) => (
-                  <label
-                    key={reason}
-                    className={`flex items-center gap-3 p-3 rounded-xl text-sm cursor-pointer transition-colors ${
-                      reportReason === reason
-                        ? 'bg-[#DC2626]/10 text-[#111111] dark:text-[#F3F3F1] font-medium'
-                        : 'bg-[#F5F5F2] dark:bg-[#1B1B18] hover:bg-[#ECECE7] dark:hover:bg-[#232320]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="reportReason"
-                      value={reason}
-                      checked={reportReason === reason}
-                      onChange={() => setReportReason(reason)}
-                      className="accent-[#DC2626]"
-                    />
-                    <span>{reason}</span>
-                  </label>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowReportModal(false)}
-                  className="min-h-[44px] px-4 py-2 text-sm font-medium text-[#666662] dark:text-[#969690] cursor-pointer"
-                >
-                  {c.reportModal.cancel}
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[44px] px-5 py-2 text-sm font-semibold bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl transition-colors cursor-pointer"
-                >
-                  {c.reportModal.submit}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
