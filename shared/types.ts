@@ -8,6 +8,21 @@ export type GameType = 'tictactoe' | 'connect4' | 'rps';
 
 export type RpsChoice = 'rock' | 'paper' | 'scissors';
 
+export type ChatEndReason = 'skipped' | 'disconnected' | 'reported' | 'self_skipped';
+
+export interface ChatSessionSummary {
+  id: string;
+  reason: ChatEndReason;
+  partnerCountry: string;
+  partnerDistanceKm: number | null;
+  durationSeconds: number;
+  myMessages: number;
+  partnerMessages: number;
+  totalMessages: number;
+  gamesPlayed: number;
+  endedAt: number;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'me' | 'stranger' | 'system';

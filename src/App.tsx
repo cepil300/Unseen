@@ -171,6 +171,7 @@ export default function App() {
         activeGame={chat.activeGame}
         blockedReason={chat.blockedReason}
         endReason={chat.endReason}
+        sessionSummary={chat.sessionSummary}
         queueInviteCode={chat.queueInviteCode}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode((d) => !d)}
@@ -190,6 +191,7 @@ export default function App() {
         onCloseGame={chat.closeGame}
         onSkipChat={chat.skipChat}
         onClearBlocked={chat.clearBlockedReason}
+        onClearSessionSummary={chat.clearSessionSummary}
       />
     );
   }

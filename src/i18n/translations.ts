@@ -147,6 +147,30 @@ export const TRANSLATIONS = {
       ephemeralNote: 'Isi obrolan ini tidak disimpan secara permanen di server.',
       findNew: 'Cari Orang Baru',
       returnHome: 'Kembali ke Beranda',
+      summary: {
+        title: 'Ringkasan Obrolan',
+        dismiss: 'Tutup ringkasan',
+        reasons: {
+          self_skipped: 'Kamu melewati obrolan ini',
+          skipped: 'Orang asing melewati obrolan',
+          disconnected: 'Orang asing terputus',
+          reported: 'Obrolan dilaporkan & diakhiri',
+        },
+        durationLabel: 'Durasi',
+        messagesLabel: 'Pesan',
+        gamesLabel: 'Game',
+        sentReceived: (mine: number, theirs: number) => `${mine} dikirim · ${theirs} diterima`,
+        formatDuration: (secs: number) => {
+          const safe = Math.max(0, Math.round(secs));
+          const h = Math.floor(safe / 3600);
+          const m = Math.floor((safe % 3600) / 60);
+          const s = safe % 60;
+          if (h > 0) return m > 0 ? `${h}j ${m}m` : `${h}j`;
+          if (m > 0) return s > 0 ? `${m}m ${s}d` : `${m}m`;
+          return `${s} dtk`;
+        },
+        unknownCountry: 'Lokasi anonim',
+      },
       inputPlaceholder: 'Ketik pesan...',
       send: 'Kirim',
       stickersButton: 'Stiker',
@@ -394,6 +418,30 @@ export const TRANSLATIONS = {
       ephemeralNote: 'This conversation is not saved permanently on the server.',
       findNew: 'Find New Stranger',
       returnHome: 'Back to Home',
+      summary: {
+        title: 'Session Summary',
+        dismiss: 'Dismiss summary',
+        reasons: {
+          self_skipped: 'You skipped this chat',
+          skipped: 'Stranger skipped this chat',
+          disconnected: 'Stranger disconnected',
+          reported: 'Chat reported & ended',
+        },
+        durationLabel: 'Duration',
+        messagesLabel: 'Messages',
+        gamesLabel: 'Games',
+        sentReceived: (mine: number, theirs: number) => `${mine} sent · ${theirs} received`,
+        formatDuration: (secs: number) => {
+          const safe = Math.max(0, Math.round(secs));
+          const h = Math.floor(safe / 3600);
+          const m = Math.floor((safe % 3600) / 60);
+          const s = safe % 60;
+          if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+          if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`;
+          return `${s}s`;
+        },
+        unknownCountry: 'Anonymous',
+      },
       inputPlaceholder: 'Type a message...',
       send: 'Send',
       stickersButton: 'Stickers',

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import type {
   ActiveGameState,
+  ChatEndReason,
   ChatMessage,
+  ChatSessionSummary,
   Connect4State,
   GameType,
   GeoCoords,
@@ -77,6 +79,17 @@ interface ActiveRoomInfo {
   partnerBrowserId: string;
   partnerCountry: string;
   partnerCoords?: GeoCoords;
+}
+
+interface ActiveSessionTracker {
+  roomId: string;
+  startedAt: number;
+  partnerCountry: string;
+  partnerDistanceKm: number | null;
+  myCount: number;
+  partnerCount: number;
+  seenPartnerIds: Set<string>;
+  gamesCount: number;
 }
 
 interface InternalRpsTracker {
@@ -163,9 +176,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     revealed: false,
   });
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
-  const [endReason, setEndReason] = useState<
-    'skipped' | 'disconnected' | 'reported' | 'self_skipped' | null
-  >(null);
+  const [endReason, setEndReason] = useState<ChatEndReason | null>(null);
+  const [sessionSummary, setSessionSummary] = useState<ChatSessionSummary | null>(null);
   const [banInfo, setBanInfo] = useState<{ until: number; reason: string } | null>(() => loadSavedBan());
   const [queueInviteCode, setQueueInviteCode] = useState<string | undefined>(undefined);
   const [e2eeActive, setE2eeActive] = useState(false);
@@ -189,8 +201,29 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   const sendChainRef = useRef<Promise<void>>(Promise.resolve());
   const recvChainRef = useRef<Promise<void>>(Promise.resolve());
   const activeRoomRef = useRef<ActiveRoomInfo | null>(null);
+  const sessionTrackerRef = useRef<ActiveSessionTracker | null>(null);
   const mySentCountRef = useRef<number>(0);
   const rpsRef = useRef<InternalRpsTracker | null>(null);
+
+  const finalizeSessionSummary = useCallback((reason: ChatEndReason) => {
+    const tracker = sessionTrackerRef.current;
+    if (!tracker) return;
+    const endedAt = Date.now();
+    const durationSeconds = Math.max(0, Math.round((endedAt - tracker.startedAt) / 1000));
+    setSessionSummary({
+      id: `${tracker.roomId}-${endedAt}`,
+      reason,
+      partnerCountry: tracker.partnerCountry,
+      partnerDistanceKm: tracker.partnerDistanceKm,
+      durationSeconds,
+      myMessages: tracker.myCount,
+      partnerMessages: tracker.partnerCount,
+      totalMessages: tracker.myCount + tracker.partnerCount,
+      gamesPlayed: tracker.gamesCount,
+      endedAt,
+    });
+    sessionTrackerRef.current = null;
+  }, []);
 
   const prewarmKeyPair = useCallback(() => {
     if (!isE2eeSupported()) return;
@@ -303,6 +336,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           endedAt: Date.now(),
         };
       }
+      finalizeSessionSummary(reason);
       cleanupRoomChannel();
       pendingOfferRef.current = null;
       acceptingOfferRef.current = null;
@@ -327,7 +361,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       prewarmKeyPair();
       trackLobbyPresence('queued');
     },
-    [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence],
+    [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence],
   );
 
   const enterRoom = useCallback(
@@ -362,6 +396,16 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         partnerCountry: partner.country,
         partnerCoords: partner.coords,
       };
+      sessionTrackerRef.current = {
+        roomId,
+        startedAt: Date.now(),
+        partnerCountry: partner.country,
+        partnerDistanceKm: distanceKm,
+        myCount: 0,
+        partnerCount: 0,
+        seenPartnerIds: new Set<string>(),
+        gamesCount: 0,
+      };
       roomKeyRef.current = { roomId, key: e2ee.sharedKey };
       sendChainRef.current = Promise.resolve();
       recvChainRef.current = Promise.resolve();
@@ -369,6 +413,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
       phaseRef.current = 'matched';
       setPhase('matched');
+      setSessionSummary(null);
       setE2eeActive(true);
       setE2eeSafetyCode(e2ee.safetyCode);
       setQueueInviteCode(undefined);
@@ -473,6 +518,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         decryptRoomEvent<ChatMessage>(payload, (msg) => {
           partnerEverJoined = true;
           if (!msg || !msg.id) return;
+          const tracker = sessionTrackerRef.current;
+          if (tracker && tracker.roomId === roomId && !tracker.seenPartnerIds.has(msg.id)) {
+            tracker.seenPartnerIds.add(msg.id);
+            tracker.partnerCount += 1;
+          }
           setMessages((prev) => {
             if (prev.some((m) => m.id === msg.id)) return prev;
             return [...prev, { ...msg, sender: 'stranger' }];
@@ -524,6 +574,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         }>(payload, (data) => {
           partnerEverJoined = true;
           if (!data?.gameType) return;
+          if (sessionTrackerRef.current?.roomId === roomId) {
+            sessionTrackerRef.current.gamesCount += 1;
+          }
           const starterIsMe = data.starterSessionId === sessionIdRef.current;
 
           if (data.gameType === 'tictactoe') {
@@ -676,6 +729,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         if (data?.reason === 'reported' && data.banRecord) {
           saveBan(data.banRecord);
           setBanInfo(data.banRecord);
+          sessionTrackerRef.current = null;
+          setSessionSummary(null);
           cleanupRoomChannel();
           pendingOfferRef.current = null;
           phaseRef.current = 'idle';
@@ -1212,6 +1267,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           })
           .catch(() => {});
       }
+      sessionTrackerRef.current = null;
       cleanupRoomChannel();
       pendingOfferRef.current = null;
       acceptingOfferRef.current = null;
@@ -1230,6 +1286,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
       phaseRef.current = 'queued';
       setPhase('queued');
+      setSessionSummary(null);
       setQueueInviteCode(cleanInvite);
       setMessages([]);
       setActiveGame(null);
@@ -1254,6 +1311,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   );
 
   const leaveQueue = useCallback(() => {
+    sessionTrackerRef.current = null;
     pendingOfferRef.current = null;
     acceptingOfferRef.current = null;
     offerCreatingRef.current = false;
@@ -1261,6 +1319,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     searchParamsRef.current.queuedAt = undefined;
     phaseRef.current = 'idle';
     setPhase('idle');
+    setSessionSummary(null);
     setQueueInviteCode(undefined);
     trackLobbyPresence('idle');
   }, [trackLobbyPresence]);
@@ -1283,6 +1342,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
 
       mySentCountRef.current += 1;
+      if (sessionTrackerRef.current?.roomId === room.roomId) {
+        sessionTrackerRef.current.myCount += 1;
+      }
       setBlockedReason(null);
 
       const msg: ChatMessage = {
@@ -1308,6 +1370,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
 
       mySentCountRef.current += 1;
+      if (sessionTrackerRef.current?.roomId === room.roomId) {
+        sessionTrackerRef.current.myCount += 1;
+      }
       setBlockedReason(null);
 
       const msg: ChatMessage = {
@@ -1334,6 +1399,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
 
       mySentCountRef.current += 1;
+      if (sessionTrackerRef.current?.roomId === room.roomId) {
+        sessionTrackerRef.current.myCount += 1;
+      }
       setBlockedReason(null);
 
       const msg: ChatMessage = {
@@ -1436,6 +1504,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           lastRoundResult: null,
           matchWinner: null,
         });
+      }
+
+      if (sessionTrackerRef.current?.roomId === room.roomId) {
+        sessionTrackerRef.current.gamesCount += 1;
       }
 
       let messageId: string | undefined;
@@ -1581,6 +1653,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         endedAt: Date.now(),
       };
     }
+    finalizeSessionSummary('self_skipped');
     roomChannelRef.current
       ?.send({
         type: 'broadcast',
@@ -1613,7 +1686,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
     trackLobbyPresence('queued');
     window.setTimeout(() => attemptMatchRef.current(), 80);
-  }, [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence]);
+  }, [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence]);
 
   const reportPartner = useCallback(
     (reason: string) => {
@@ -1624,6 +1697,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           endedAt: Date.now(),
         };
       }
+      finalizeSessionSummary('reported');
       const banRecord = {
         until: Date.now() + 1000 * 60 * 30,
         reason: `Laporan diterima (${reason}). Akses chat ditangguhkan sementara.`,
@@ -1662,7 +1736,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       trackLobbyPresence('queued');
       window.setTimeout(() => attemptMatchRef.current(), 80);
     },
-    [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence],
+    [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence],
   );
 
   const resetToIdle = useCallback(() => {
@@ -1682,6 +1756,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         })
         .catch(() => {});
     }
+    sessionTrackerRef.current = null;
     cleanupRoomChannel();
     pendingOfferRef.current = null;
     acceptingOfferRef.current = null;
@@ -1690,6 +1765,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     searchParamsRef.current.queuedAt = undefined;
     phaseRef.current = 'idle';
     setPhase('idle');
+    setSessionSummary(null);
     setQueueInviteCode(undefined);
     setMessages([]);
     setActiveGame(null);
@@ -1698,6 +1774,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     mySentCountRef.current = 0;
     trackLobbyPresence('idle');
   }, [cleanupRoomChannel, trackLobbyPresence]);
+
+  const clearSessionSummary = useCallback(() => {
+    setSessionSummary(null);
+  }, []);
 
   return {
     connected,
@@ -1714,9 +1794,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     socialsState,
     blockedReason,
     endReason,
+    sessionSummary,
     banInfo,
     queueInviteCode,
     clearBlockedReason: () => setBlockedReason(null),
+    clearSessionSummary,
     joinQueue,
     leaveQueue,
     sendMessage,
