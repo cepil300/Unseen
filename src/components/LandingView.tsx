@@ -109,24 +109,26 @@ export function LandingView({
       {/* Single-Viewport Borderless Centerpiece */}
       <main
         id="top"
-        className="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-8"
+        className="flex-1 flex flex-col items-center px-5 sm:px-8 pt-4 pb-8"
       >
-        <div className="w-full max-w-lg text-center space-y-7">
-          <UnseenLogo variant="full" size="lg" />
+        <div className="flex-1 max-h-8 sm:max-h-14 min-h-2" aria-hidden="true" />
+
+        <div className="w-full max-w-lg text-center flex flex-col items-center">
+          <UnseenLogo variant="full" size="lg" className="mb-10 sm:mb-14" />
 
           <h1 className="sr-only">
             {copy.landing.headlineTop} {copy.landing.headlineBottom}
           </h1>
 
           <p
-            className="max-w-md mx-auto text-sm sm:text-base text-[#666662] dark:text-[#A1A1AA] leading-relaxed"
+            className="max-w-md mx-auto text-sm sm:text-base text-[#666662] dark:text-[#A1A1AA] leading-relaxed mb-7"
             style={{ textWrap: 'balance' }}
           >
             {copy.landing.subtitle}
           </p>
 
           {/* Borderless Action Controls: Primary Start Chat Button */}
-          <div className="space-y-4">
+          <div className="w-full space-y-4">
             <div className="flex flex-col items-center gap-2.5">
               <button
                 type="button"
@@ -165,6 +167,8 @@ export function LandingView({
             </div>
           </div>
         </div>
+
+        <div className="flex-[1.5] min-h-6" aria-hidden="true" />
       </main>
 
       {/* Clean Minimal Footer */}

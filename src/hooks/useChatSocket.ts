@@ -79,6 +79,8 @@ interface ActiveRoomInfo {
   partnerBrowserId: string;
   partnerCountry: string;
   partnerCoords?: GeoCoords;
+  isBot?: boolean;
+  botSessionId?: string;
 }
 
 interface ActiveSessionTracker {
@@ -137,6 +139,82 @@ function saveBan(record: { until: number; reason: string }): void {
   }
 }
 
+function generateLocalSafetyCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
+    .join('');
+  return `${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+}
+
+function pickBotTicTacToeMove(board: Array<'X' | 'O' | null>, botSymbol: 'X' | 'O'): number | null {
+  const humanSymbol = botSymbol === 'X' ? 'O' : 'X';
+  const empty = board
+    .map((cell, idx) => (cell === null ? idx : -1))
+    .filter((idx) => idx !== -1);
+  if (empty.length === 0) return null;
+
+  for (const idx of empty) {
+    const copy = [...board];
+    copy[idx] = botSymbol;
+    if (checkTicTacToeWinner(copy) === botSymbol) return idx;
+  }
+
+  if (Math.random() < 0.85) {
+    for (const idx of empty) {
+      const copy = [...board];
+      copy[idx] = humanSymbol;
+      if (checkTicTacToeWinner(copy) === humanSymbol) return idx;
+    }
+  }
+
+  if (board[4] === null && Math.random() < 0.7) return 4;
+  const corners = [0, 2, 6, 8].filter((idx) => board[idx] === null);
+  if (corners.length > 0 && Math.random() < 0.75) {
+    return corners[Math.floor(Math.random() * corners.length)];
+  }
+  return empty[Math.floor(Math.random() * empty.length)];
+}
+
+function pickBotConnect4Col(grid: Array<Array<'R' | 'Y' | null>>, botColor: 'R' | 'Y'): number | null {
+  const humanColor = botColor === 'R' ? 'Y' : 'R';
+  const validCols: number[] = [];
+  for (let c = 0; c < 7; c++) {
+    if (grid[0][c] === null) validCols.push(c);
+  }
+  if (validCols.length === 0) return null;
+
+  const dropRow = (col: number) => {
+    for (let r = 5; r >= 0; r--) {
+      if (grid[r][col] === null) return r;
+    }
+    return -1;
+  };
+
+  for (const c of validCols) {
+    const r = dropRow(c);
+    const copy = grid.map((row) => [...row]);
+    copy[r][c] = botColor;
+    if (checkConnect4Winner(copy) === botColor) return c;
+  }
+
+  if (Math.random() < 0.85) {
+    for (const c of validCols) {
+      const r = dropRow(c);
+      const copy = grid.map((row) => [...row]);
+      copy[r][c] = humanColor;
+      if (checkConnect4Winner(copy) === humanColor) return c;
+    }
+  }
+
+  const centerPreferred = [3, 2, 4, 1, 5, 0, 6].filter((c) => validCols.includes(c));
+  if (centerPreferred.length > 0 && Math.random() < 0.7) {
+    return centerPreferred[Math.floor(Math.random() * Math.min(3, centerPreferred.length))];
+  }
+  return validCols[Math.floor(Math.random() * validCols.length)];
+}
+
 export function useChatSocket(initialCountry: string, lang: Language) {
   const sessionIdRef = useRef<string>(crypto.randomUUID());
   const browserIdRef = useRef<string>(getOrCreateBrowserId());
@@ -162,6 +240,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   const [partnerMood, setPartnerMood] = useState<MoodPreference>('any');
   const [partnerDistanceKm, setPartnerDistanceKm] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [activeGame, setActiveGame] = useState<ActiveGameState | null>(null);
   const activeGameRef = useRef<ActiveGameState | null>(null);
@@ -204,6 +284,12 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   const sessionTrackerRef = useRef<ActiveSessionTracker | null>(null);
   const mySentCountRef = useRef<number>(0);
   const rpsRef = useRef<InternalRpsTracker | null>(null);
+  const botFallbackTimerRef = useRef<number | null>(null);
+  const botDebounceTimerRef = useRef<number | null>(null);
+  const botGameTimerRef = useRef<number | null>(null);
+  const botTypingTimersRef = useRef<number[]>([]);
+  const botAbortRef = useRef<AbortController | null>(null);
+  const userTypingRef = useRef<boolean>(false);
 
   const finalizeSessionSummary = useCallback((reason: ChatEndReason) => {
     const tracker = sessionTrackerRef.current;
@@ -309,7 +395,42 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     [buildLobbyPresence],
   );
 
+  const clearBotFallbackTimer = useCallback(() => {
+    if (botFallbackTimerRef.current !== null) {
+      window.clearTimeout(botFallbackTimerRef.current);
+      botFallbackTimerRef.current = null;
+    }
+  }, []);
+
+  const clearBotActivityTimers = useCallback(() => {
+    if (botDebounceTimerRef.current !== null) {
+      window.clearTimeout(botDebounceTimerRef.current);
+      botDebounceTimerRef.current = null;
+    }
+    if (botGameTimerRef.current !== null) {
+      window.clearTimeout(botGameTimerRef.current);
+      botGameTimerRef.current = null;
+    }
+    for (const tid of botTypingTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    botTypingTimersRef.current = [];
+    if (botAbortRef.current) {
+      botAbortRef.current.abort();
+      botAbortRef.current = null;
+    }
+  }, []);
+
   const cleanupRoomChannel = useCallback(() => {
+    clearBotActivityTimers();
+    const prevRoom = activeRoomRef.current;
+    if (prevRoom?.isBot && prevRoom.botSessionId) {
+      fetch('/api/bot/end', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: prevRoom.botSessionId }),
+      }).catch(() => {});
+    }
     const supabase = getSupabaseClient();
     const roomCh = roomChannelRef.current;
     if (roomCh && supabase) {
@@ -325,7 +446,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     rpsRef.current = null;
     setE2eeActive(false);
     setE2eeSafetyCode(null);
-  }, []);
+  }, [clearBotActivityTimers]);
 
   const requeueAfterPartnerLeft = useCallback(
     (reason: 'skipped' | 'disconnected' | 'reported') => {
@@ -378,6 +499,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       const supabase = getSupabaseClient();
       if (!supabase) return;
 
+      clearBotFallbackTimer();
       cleanupRoomChannel();
       pendingOfferRef.current = null;
       acceptingOfferRef.current = null;
@@ -756,7 +878,347 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         }
       });
     },
-    [cleanupRoomChannel, requeueAfterPartnerLeft, trackLobbyPresence],
+    [clearBotFallbackTimer, cleanupRoomChannel, requeueAfterPartnerLeft, trackLobbyPresence],
+  );
+
+  const deliverBotSequence = useCallback(
+    (
+      roomId: string,
+      bubbles: string[],
+      stickerId?: string,
+      shouldLeave?: boolean,
+    ) => {
+      const isCurrentBotRoom = () =>
+        phaseRef.current === 'matched' &&
+        activeRoomRef.current?.roomId === roomId &&
+        Boolean(activeRoomRef.current?.isBot);
+
+      let cursorMs = 0;
+
+      bubbles.forEach((text, index) => {
+        const startTypingAt = cursorMs + (index === 0 ? 120 : 320 + Math.floor(Math.random() * 350));
+        const typingDuration = Math.min(2900, Math.max(750, text.length * 52 + Math.floor(Math.random() * 450)));
+        const deliverAt = startTypingAt + typingDuration;
+
+        const tStart = window.setTimeout(() => {
+          if (!isCurrentBotRoom()) return;
+          setPartnerTyping(true);
+        }, startTypingAt);
+
+        const tSend = window.setTimeout(() => {
+          if (!isCurrentBotRoom()) return;
+          setPartnerTyping(false);
+          const msgId = crypto.randomUUID();
+          if (sessionTrackerRef.current?.roomId === roomId) {
+            sessionTrackerRef.current.partnerCount += 1;
+          }
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: msgId,
+              sender: 'stranger',
+              text,
+              timestamp: Date.now(),
+              kind: 'text',
+            },
+          ]);
+        }, deliverAt);
+
+        botTypingTimersRef.current.push(tStart, tSend);
+        cursorMs = deliverAt;
+      });
+
+      if (stickerId && VALID_STICKER_IDS.has(stickerId)) {
+        const stickerAt = cursorMs + (bubbles.length > 0 ? 550 : 900);
+        const tSticker = window.setTimeout(() => {
+          if (!isCurrentBotRoom()) return;
+          setPartnerTyping(false);
+          if (sessionTrackerRef.current?.roomId === roomId) {
+            sessionTrackerRef.current.partnerCount += 1;
+          }
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: crypto.randomUUID(),
+              sender: 'stranger',
+              text: stickerId,
+              timestamp: Date.now(),
+              kind: 'sticker',
+              stickerId,
+            },
+          ]);
+        }, stickerAt);
+        botTypingTimersRef.current.push(tSticker);
+        cursorMs = stickerAt;
+      }
+
+      if (shouldLeave) {
+        const leaveAt = cursorMs + 1400;
+        const tLeave = window.setTimeout(() => {
+          if (!isCurrentBotRoom()) return;
+          requeueAfterPartnerLeft('skipped');
+        }, leaveAt);
+        botTypingTimersRef.current.push(tLeave);
+      }
+    },
+    [requeueAfterPartnerLeft],
+  );
+
+  const scheduleBotReply = useCallback(
+    (botSessionId: string, roomId: string, eventNote?: string, immediate = false) => {
+      if (botDebounceTimerRef.current !== null) {
+        window.clearTimeout(botDebounceTimerRef.current);
+        botDebounceTimerRef.current = null;
+      }
+
+      const runRequest = async (retriedTyping = false) => {
+        if (
+          phaseRef.current !== 'matched' ||
+          activeRoomRef.current?.roomId !== roomId ||
+          activeRoomRef.current?.botSessionId !== botSessionId
+        ) {
+          return;
+        }
+
+        if (userTypingRef.current && !retriedTyping && !immediate) {
+          botDebounceTimerRef.current = window.setTimeout(() => {
+            void runRequest(true);
+          }, 900);
+          return;
+        }
+
+        if (botAbortRef.current) {
+          botAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        botAbortRef.current = controller;
+
+        try {
+          const res = await fetch('/api/bot/reply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              sessionId: botSessionId,
+              history: messagesRef.current.slice(-24).map((m) => ({
+                sender: m.sender,
+                text: m.text,
+                kind: m.kind,
+                stickerId: m.stickerId,
+              })),
+              eventNote,
+            }),
+          });
+
+          if (!res.ok) return;
+          const data = (await res.json()) as {
+            messages?: string[];
+            stickerId?: string;
+            shouldLeave?: boolean;
+          };
+
+          if (
+            phaseRef.current !== 'matched' ||
+            activeRoomRef.current?.roomId !== roomId ||
+            activeRoomRef.current?.botSessionId !== botSessionId
+          ) {
+            return;
+          }
+
+          const replyBubbles = Array.isArray(data.messages) ? data.messages : [];
+          if (replyBubbles.length > 0 || data.stickerId || data.shouldLeave) {
+            deliverBotSequence(roomId, replyBubbles, data.stickerId, data.shouldLeave);
+          }
+        } catch {
+          // Ignore aborted or transient fetch errors
+        } finally {
+          if (botAbortRef.current === controller) {
+            botAbortRef.current = null;
+          }
+        }
+      };
+
+      const delayMs = immediate ? 350 : 950 + Math.floor(Math.random() * 550);
+      botDebounceTimerRef.current = window.setTimeout(() => {
+        botDebounceTimerRef.current = null;
+        void runRequest(false);
+      }, delayMs);
+    },
+    [deliverBotSequence],
+  );
+
+  const scheduleBotGameMove = useCallback(
+    (roomId: string, game: ActiveGameState) => {
+      if (botGameTimerRef.current !== null) {
+        window.clearTimeout(botGameTimerRef.current);
+        botGameTimerRef.current = null;
+      }
+
+      const isCurrentBotRoom = () =>
+        phaseRef.current === 'matched' &&
+        activeRoomRef.current?.roomId === roomId &&
+        Boolean(activeRoomRef.current?.isBot);
+
+      if (game.type === 'tictactoe') {
+        const botSymbol = game.mySymbol === 'X' ? 'O' : 'X';
+        if (game.winner || game.currentTurn !== botSymbol) return;
+
+        botGameTimerRef.current = window.setTimeout(() => {
+          botGameTimerRef.current = null;
+          if (!isCurrentBotRoom()) return;
+          setActiveGame((prev) => {
+            if (!prev || prev.type !== 'tictactoe' || prev.winner || prev.currentTurn !== botSymbol) {
+              return prev;
+            }
+            const idx = pickBotTicTacToeMove(prev.board, botSymbol);
+            if (idx === null) return prev;
+            const nextBoard = [...prev.board];
+            nextBoard[idx] = botSymbol;
+            return {
+              ...prev,
+              board: nextBoard,
+              winner: checkTicTacToeWinner(nextBoard),
+              currentTurn: prev.mySymbol,
+            };
+          });
+        }, 700 + Math.floor(Math.random() * 700));
+      } else if (game.type === 'connect4') {
+        const botColor = game.myColor === 'R' ? 'Y' : 'R';
+        if (game.winner || game.currentTurn !== botColor) return;
+
+        botGameTimerRef.current = window.setTimeout(() => {
+          botGameTimerRef.current = null;
+          if (!isCurrentBotRoom()) return;
+          setActiveGame((prev) => {
+            if (!prev || prev.type !== 'connect4' || prev.winner || prev.currentTurn !== botColor) {
+              return prev;
+            }
+            const col = pickBotConnect4Col(prev.grid, botColor);
+            if (col === null) return prev;
+            const nextGrid = prev.grid.map((row) => [...row]);
+            let targetRow = -1;
+            for (let r = 5; r >= 0; r--) {
+              if (nextGrid[r][col] === null) {
+                targetRow = r;
+                break;
+              }
+            }
+            if (targetRow === -1) return prev;
+            nextGrid[targetRow][col] = botColor;
+            return {
+              ...prev,
+              grid: nextGrid,
+              lastMove: { row: targetRow, col },
+              winner: checkConnect4Winner(nextGrid),
+              currentTurn: prev.myColor,
+            };
+          });
+        }, 800 + Math.floor(Math.random() * 750));
+      }
+    },
+    [],
+  );
+
+  const enterBotRoom = useCallback(
+    (botData: {
+      sessionId: string;
+      partnerCountry: string;
+      partnerDistanceKm: number | null;
+      partnerCoords: GeoCoords;
+      initialOpener: string | null;
+    }) => {
+      clearBotFallbackTimer();
+      cleanupRoomChannel();
+      pendingOfferRef.current = null;
+      acceptingOfferRef.current = null;
+      offerCreatingRef.current = false;
+
+      const roomId = crypto.randomUUID();
+      const safetyCode = generateLocalSafetyCode();
+      const promptCategory: PromptCategory = 'icebreaker';
+      const promptIndex = pickRandomPromptIndex(promptCategory);
+
+      activeRoomRef.current = {
+        roomId,
+        partnerSessionId: `peer-${botData.sessionId}`,
+        partnerBrowserId: `peer-${botData.sessionId}`,
+        partnerCountry: botData.partnerCountry,
+        partnerCoords: botData.partnerCoords,
+        isBot: true,
+        botSessionId: botData.sessionId,
+      };
+      sessionTrackerRef.current = {
+        roomId,
+        startedAt: Date.now(),
+        partnerCountry: botData.partnerCountry,
+        partnerDistanceKm: botData.partnerDistanceKm,
+        myCount: 0,
+        partnerCount: 0,
+        seenPartnerIds: new Set<string>(),
+        gamesCount: 0,
+      };
+      mySentCountRef.current = 0;
+      userTypingRef.current = false;
+
+      phaseRef.current = 'matched';
+      setPhase('matched');
+      setSessionSummary(null);
+      setE2eeActive(true);
+      setE2eeSafetyCode(safetyCode);
+      setQueueInviteCode(undefined);
+      setPartnerCountry(botData.partnerCountry);
+      setPartnerMood('any');
+      setPartnerDistanceKm(botData.partnerDistanceKm);
+      setEndReason(null);
+      setBlockedReason(null);
+      setActiveGame(null);
+      setPartnerTyping(false);
+      setSocialsState({
+        unlocked: false,
+        totalMessages: 0,
+        requiredMessages: 6,
+        mySubmitted: false,
+        partnerRequested: false,
+        revealed: false,
+      });
+
+      const nowTs = Date.now();
+      setMessages([
+        {
+          id: `e2ee-${roomId}`,
+          sender: 'system',
+          text: getCopy(langRef.current).chat.e2eeNotice(safetyCode),
+          timestamp: nowTs,
+          kind: 'e2ee',
+        },
+        {
+          id: crypto.randomUUID(),
+          sender: 'system',
+          text: getPromptByIndex(promptCategory, promptIndex, langRef.current),
+          timestamp: nowTs + 1,
+          kind: 'prompt',
+          promptCategory,
+        },
+      ]);
+
+      trackLobbyPresence('chatting');
+
+      if (botData.initialOpener) {
+        const delayBeforeOpener = 900 + Math.floor(Math.random() * 1100);
+        const tOpener = window.setTimeout(() => {
+          if (
+            phaseRef.current !== 'matched' ||
+            activeRoomRef.current?.roomId !== roomId ||
+            mySentCountRef.current > 0
+          ) {
+            return;
+          }
+          deliverBotSequence(roomId, [botData.initialOpener!]);
+        }, delayBeforeOpener);
+        botTypingTimersRef.current.push(tOpener);
+      }
+    },
+    [cleanupRoomChannel, clearBotFallbackTimer, deliverBotSequence, trackLobbyPresence],
   );
 
   const resolveRpsRoundIfReady = (tracker: InternalRpsTracker) => {
@@ -1229,11 +1691,12 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     return () => {
       unmounted = true;
       window.clearInterval(matchSweep);
+      clearBotFallbackTimer();
       cleanupRoomChannel();
       lobbyChannelRef.current = null;
       supabase.removeChannel(lobbyCh).catch(() => {});
     };
-  }, [cleanupRoomChannel, enterRoom, trackLobbyPresence]);
+  }, [cleanupRoomChannel, clearBotFallbackTimer, enterRoom, trackLobbyPresence]);
 
   // Keep lobby presence updated when detected country or language changes
   useEffect(() => {
@@ -1256,7 +1719,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         return;
       }
 
-      if (activeRoomRef.current && roomChannelRef.current) {
+      clearBotFallbackTimer();
+      if (activeRoomRef.current && roomChannelRef.current && !activeRoomRef.current.isBot) {
         roomChannelRef.current
           .send({
             type: 'broadcast',
@@ -1304,11 +1768,64 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
       trackLobbyPresence('queued');
       window.setTimeout(() => attemptMatchRef.current(), 80);
+
+      if (!cleanInvite) {
+        const waitMs = 6500 + Math.floor(Math.random() * 2500);
+        botFallbackTimerRef.current = window.setTimeout(() => {
+          botFallbackTimerRef.current = null;
+          if (
+            phaseRef.current !== 'queued' ||
+            activeRoomRef.current ||
+            pendingOfferRef.current ||
+            acceptingOfferRef.current
+          ) {
+            return;
+          }
+
+          void (async () => {
+            try {
+              const res = await fetch('/api/bot/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  userCountry: searchParamsRef.current.country || countryRef.current,
+                  userCoords: searchParamsRef.current.coords,
+                }),
+              });
+              if (!res.ok) return;
+              const botData = (await res.json()) as {
+                sessionId: string;
+                partnerCountry: string;
+                partnerDistanceKm: number | null;
+                partnerCoords: GeoCoords;
+                initialOpener: string | null;
+              };
+              if (
+                phaseRef.current !== 'queued' ||
+                activeRoomRef.current ||
+                pendingOfferRef.current ||
+                acceptingOfferRef.current
+              ) {
+                fetch('/api/bot/end', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ sessionId: botData.sessionId }),
+                }).catch(() => {});
+                return;
+              }
+              enterBotRoom(botData);
+            } catch {
+              // Keep waiting in queue if backend unavailable
+            }
+          })();
+        }, waitMs);
+      }
     },
-    [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence],
+    [cleanupRoomChannel, clearBotFallbackTimer, enterBotRoom, prewarmKeyPair, trackLobbyPresence],
   );
 
   const leaveQueue = useCallback(() => {
+    clearBotFallbackTimer();
     sessionTrackerRef.current = null;
     pendingOfferRef.current = null;
     acceptingOfferRef.current = null;
@@ -1320,14 +1837,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     setSessionSummary(null);
     setQueueInviteCode(undefined);
     trackLobbyPresence('idle');
-  }, [trackLobbyPresence]);
+  }, [clearBotFallbackTimer, trackLobbyPresence]);
 
   const sendMessage = useCallback(
     (text: string) => {
       const trimmed = text.trim();
       const room = activeRoomRef.current;
       const roomCh = roomChannelRef.current;
-      if (!trimmed || trimmed.length > 1000 || !room || !roomCh || phaseRef.current !== 'matched') {
+      if (!trimmed || trimmed.length > 1000 || !room || (!roomCh && !room.isBot) || phaseRef.current !== 'matched') {
         return;
       }
 
@@ -1353,17 +1870,22 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         kind: 'text',
       };
 
+      userTypingRef.current = false;
       setMessages((prev) => [...prev, msg]);
-      broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+      if (room.isBot && room.botSessionId) {
+        scheduleBotReply(room.botSessionId, room.roomId);
+      } else {
+        broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotReply],
   );
 
   const sendSticker = useCallback(
     (stickerId: string) => {
       const room = activeRoomRef.current;
       const roomCh = roomChannelRef.current;
-      if (!VALID_STICKER_IDS.has(stickerId) || !room || !roomCh || phaseRef.current !== 'matched') {
+      if (!VALID_STICKER_IDS.has(stickerId) || !room || (!roomCh && !room.isBot) || phaseRef.current !== 'matched') {
         return;
       }
 
@@ -1383,16 +1905,20 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       };
 
       setMessages((prev) => [...prev, msg]);
-      broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+      if (room.isBot && room.botSessionId) {
+        scheduleBotReply(room.botSessionId, room.roomId);
+      } else {
+        broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotReply],
   );
 
   const sendGif = useCallback(
     (gifId: string) => {
       const room = activeRoomRef.current;
       const roomCh = roomChannelRef.current;
-      if (!VALID_GIF_IDS.has(gifId) || !room || !roomCh || phaseRef.current !== 'matched') {
+      if (!VALID_GIF_IDS.has(gifId) || !room || (!roomCh && !room.isBot) || phaseRef.current !== 'matched') {
         return;
       }
 
@@ -1412,16 +1938,23 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       };
 
       setMessages((prev) => [...prev, msg]);
-      broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+      if (room.isBot && room.botSessionId) {
+        scheduleBotReply(room.botSessionId, room.roomId);
+      } else {
+        broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotReply],
   );
 
   const sendTyping = useCallback(
     (isTyping: boolean) => {
       const room = activeRoomRef.current;
       const roomCh = roomChannelRef.current;
-      if (!room || !roomCh || phaseRef.current !== 'matched') return;
+      userTypingRef.current = isTyping;
+      if (!room || phaseRef.current !== 'matched') return;
+      if (room.isBot) return;
+      if (!roomCh) return;
       broadcastEncrypted(roomCh, room.roomId, 'typing', { isTyping });
     },
     [broadcastEncrypted],
@@ -1431,57 +1964,67 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     (category: PromptCategory) => {
       const room = activeRoomRef.current;
       const roomCh = roomChannelRef.current;
-      if (!room || !roomCh || phaseRef.current !== 'matched') return;
+      if (!room || (!roomCh && !room.isBot) || phaseRef.current !== 'matched') return;
       const promptIndex = pickRandomPromptIndex(category);
       const id = crypto.randomUUID();
       const timestamp = Date.now();
+      const promptText = getPromptByIndex(category, promptIndex, langRef.current);
 
       setMessages((prev) => [
         ...prev,
         {
           id,
           sender: 'system',
-          text: getPromptByIndex(category, promptIndex, langRef.current),
+          text: promptText,
           timestamp,
           kind: 'prompt',
           promptCategory: category,
         },
       ]);
 
-      broadcastEncrypted(roomCh, room.roomId, 'prompt', { id, category, promptIndex, timestamp });
+      if (room.isBot && room.botSessionId) {
+        scheduleBotReply(
+          room.botSessionId,
+          room.roomId,
+          `Stranger just sent an icebreaker/topic card: "${promptText}". React or answer it casually.`,
+        );
+      } else {
+        broadcastEncrypted(roomCh, room.roomId, 'prompt', { id, category, promptIndex, timestamp });
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotReply],
   );
 
   const startOrResetGame = useCallback(
     (gameType: GameType, announce: boolean) => {
       const room = activeRoomRef.current;
       const roomCh = roomChannelRef.current;
-      if (!room || !roomCh || phaseRef.current !== 'matched') return;
+      if (!room || (!roomCh && !room.isBot) || phaseRef.current !== 'matched') return;
 
       const starterSessionId =
         Math.random() < 0.5 ? sessionIdRef.current : room.partnerSessionId;
       const starterIsMe = starterSessionId === sessionIdRef.current;
 
+      let createdGame: ActiveGameState;
       if (gameType === 'tictactoe') {
         rpsRef.current = null;
-        setActiveGame({
+        createdGame = {
           type: 'tictactoe',
           board: Array(9).fill(null),
           mySymbol: starterIsMe ? 'X' : 'O',
           currentTurn: 'X',
           winner: null,
-        });
+        };
       } else if (gameType === 'connect4') {
         rpsRef.current = null;
-        setActiveGame({
+        createdGame = {
           type: 'connect4',
           grid: Array.from({ length: 6 }, () => Array<'R' | 'Y' | null>(7).fill(null)),
           myColor: starterIsMe ? 'R' : 'Y',
           currentTurn: 'R',
           winner: null,
           lastMove: null,
-        });
+        };
       } else {
         rpsRef.current = {
           round: 1,
@@ -1492,7 +2035,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           lastRoundResult: null,
           matchWinner: null,
         };
-        setActiveGame({
+        createdGame = {
           type: 'rps',
           round: 1,
           myScore: 0,
@@ -1501,8 +2044,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           partnerSubmitted: false,
           lastRoundResult: null,
           matchWinner: null,
-        });
+        };
       }
+      setActiveGame(createdGame);
 
       if (sessionTrackerRef.current?.roomId === room.roomId) {
         sessionTrackerRef.current.gamesCount += 1;
@@ -1530,14 +2074,18 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         setMessages((prev) => [...prev, { id: messageId!, sender: 'system', text, timestamp }]);
       }
 
-      broadcastEncrypted(roomCh, room.roomId, 'game_start', {
-        gameType,
-        starterSessionId,
-        messageId,
-        timestamp,
-      });
+      if (room.isBot) {
+        scheduleBotGameMove(room.roomId, createdGame);
+      } else {
+        broadcastEncrypted(roomCh, room.roomId, 'game_start', {
+          gameType,
+          starterSessionId,
+          messageId,
+          timestamp,
+        });
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotGameMove],
   );
 
   const startGame = useCallback(
@@ -1556,19 +2104,26 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
       const nextBoard = [...g.board];
       nextBoard[index] = g.mySymbol;
-      setActiveGame({
+      const nextState: TicTacToeState = {
         ...g,
         board: nextBoard,
         winner: checkTicTacToeWinner(nextBoard),
         currentTurn: g.mySymbol === 'X' ? 'O' : 'X',
-      });
+      };
+      setActiveGame(nextState);
 
-      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
-        gameType: 'tictactoe',
-        index,
-      });
+      if (room.isBot) {
+        if (!nextState.winner) {
+          scheduleBotGameMove(room.roomId, nextState);
+        }
+      } else {
+        broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
+          gameType: 'tictactoe',
+          index,
+        });
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotGameMove],
   );
 
   const makeConnect4Move = useCallback(
@@ -1589,20 +2144,27 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       if (targetRow === -1) return;
 
       nextGrid[targetRow][col] = g.myColor;
-      setActiveGame({
+      const nextState: Connect4State = {
         ...g,
         grid: nextGrid,
         lastMove: { row: targetRow, col },
         winner: checkConnect4Winner(nextGrid),
         currentTurn: g.myColor === 'R' ? 'Y' : 'R',
-      });
+      };
+      setActiveGame(nextState);
 
-      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
-        gameType: 'connect4',
-        col,
-      });
+      if (room.isBot) {
+        if (!nextState.winner) {
+          scheduleBotGameMove(room.roomId, nextState);
+        }
+      } else {
+        broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
+          gameType: 'connect4',
+          col,
+        });
+      }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, scheduleBotGameMove],
   );
 
   const makeRpsMove = useCallback(
@@ -1613,13 +2175,38 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       const currentRound = tracker.round;
       tracker.myChoice = choice;
 
-      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
-        gameType: 'rps',
-        choice,
-        round: currentRound,
-      });
+      if (room.isBot) {
+        resolveRpsRoundIfReady(tracker);
+        if (!tracker.partnerChoice && !tracker.matchWinner) {
+          if (botGameTimerRef.current !== null) {
+            window.clearTimeout(botGameTimerRef.current);
+          }
+          const roomId = room.roomId;
+          botGameTimerRef.current = window.setTimeout(() => {
+            botGameTimerRef.current = null;
+            if (
+              phaseRef.current !== 'matched' ||
+              activeRoomRef.current?.roomId !== roomId ||
+              rpsRef.current !== tracker ||
+              tracker.round !== currentRound ||
+              tracker.matchWinner
+            ) {
+              return;
+            }
+            const choices: RpsChoice[] = ['rock', 'paper', 'scissors'];
+            tracker.partnerChoice = choices[Math.floor(Math.random() * choices.length)];
+            resolveRpsRoundIfReady(tracker);
+          }, 650 + Math.floor(Math.random() * 650));
+        }
+      } else {
+        broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
+          gameType: 'rps',
+          choice,
+          round: currentRound,
+        });
 
-      resolveRpsRoundIfReady(tracker);
+        resolveRpsRoundIfReady(tracker);
+      }
     },
     [broadcastEncrypted],
   );
@@ -1634,7 +2221,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     const room = activeRoomRef.current;
     rpsRef.current = null;
     setActiveGame(null);
-    if (room) {
+    if (botGameTimerRef.current !== null) {
+      window.clearTimeout(botGameTimerRef.current);
+      botGameTimerRef.current = null;
+    }
+    if (room && !room.isBot) {
       broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_close', {});
     }
   }, [broadcastEncrypted]);
@@ -1644,6 +2235,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   }, []);
 
   const skipChat = useCallback(() => {
+    clearBotFallbackTimer();
     const room = activeRoomRef.current;
     if (room) {
       lastPartnerRef.current = {
@@ -1652,13 +2244,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       };
     }
     finalizeSessionSummary('self_skipped');
-    roomChannelRef.current
-      ?.send({
-        type: 'broadcast',
-        event: 'leave_room',
-        payload: { reason: 'skipped' },
-      })
-      .catch(() => {});
+    if (room && !room.isBot) {
+      roomChannelRef.current
+        ?.send({
+          type: 'broadcast',
+          event: 'leave_room',
+          payload: { reason: 'skipped' },
+        })
+        .catch(() => {});
+    }
 
     cleanupRoomChannel();
     pendingOfferRef.current = null;
@@ -1681,10 +2275,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     mySentCountRef.current = 0;
 
     trackLobbyPresence('idle');
-  }, [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence]);
+  }, [cleanupRoomChannel, clearBotFallbackTimer, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence]);
 
   const reportPartner = useCallback(
     (reason: string) => {
+      clearBotFallbackTimer();
       const room = activeRoomRef.current;
       if (room) {
         lastPartnerRef.current = {
@@ -1698,13 +2293,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         reason: `Laporan diterima (${reason}). Akses chat ditangguhkan sementara.`,
       };
 
-      roomChannelRef.current
-        ?.send({
-          type: 'broadcast',
-          event: 'leave_room',
-          payload: { reason: 'reported', banRecord },
-        })
-        .catch(() => {});
+      if (room && !room.isBot) {
+        roomChannelRef.current
+          ?.send({
+            type: 'broadcast',
+            event: 'leave_room',
+            payload: { reason: 'reported', banRecord },
+          })
+          .catch(() => {});
+      }
 
       cleanupRoomChannel();
       pendingOfferRef.current = null;
@@ -1728,11 +2325,12 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
       trackLobbyPresence('idle');
     },
-    [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence],
+    [cleanupRoomChannel, clearBotFallbackTimer, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence],
   );
 
   const resetToIdle = useCallback(() => {
-    if (phaseRef.current === 'matched' && roomChannelRef.current) {
+    clearBotFallbackTimer();
+    if (phaseRef.current === 'matched' && roomChannelRef.current && !activeRoomRef.current?.isBot) {
       const room = activeRoomRef.current;
       if (room) {
         lastPartnerRef.current = {
@@ -1765,7 +2363,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     setEndReason(null);
     mySentCountRef.current = 0;
     trackLobbyPresence('idle');
-  }, [cleanupRoomChannel, trackLobbyPresence]);
+  }, [cleanupRoomChannel, clearBotFallbackTimer, trackLobbyPresence]);
 
   const clearSessionSummary = useCallback(() => {
     setSessionSummary(null);

@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
@@ -5,6 +6,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import {
+  createBotSession,
+  deleteBotSession,
+  generateBotReply,
+  type BotHistoryItem,
+} from './server/botService.ts';
 import type {
   ActiveGameState,
   ClientEvent,
@@ -818,7 +825,7 @@ async function startServer(): Promise<void> {
 
   app.use('/api', (_req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     if (_req.method === 'OPTIONS') {
       res.status(204).end();
@@ -839,6 +846,65 @@ async function startServer(): Promise<void> {
   app.get('/api/geo', async (req, res) => {
     const geo = await resolveIpGeo(req);
     res.json(geo);
+  });
+
+  app.post('/api/bot/start', (req, res) => {
+    if (!process.env.GEMINI_API_KEY?.trim()) {
+      res.status(503).json({ error: 'Chat partner service unavailable (missing GEMINI_API_KEY).' });
+      return;
+    }
+    const body = (req.body || {}) as { userCountry?: unknown; userCoords?: unknown };
+    const userCountry = typeof body.userCountry === 'string' && body.userCountry.trim()
+      ? body.userCountry.trim()
+      : 'Indonesia';
+    const rawCoords = body.userCoords as { lat?: unknown; lng?: unknown } | undefined;
+    const userCoords =
+      rawCoords && typeof rawCoords.lat === 'number' && typeof rawCoords.lng === 'number'
+        ? { lat: rawCoords.lat, lng: rawCoords.lng }
+        : undefined;
+
+    const session = createBotSession(userCountry, userCoords);
+    res.json(session);
+  });
+
+  app.post('/api/bot/reply', async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        sessionId?: unknown;
+        history?: unknown;
+        eventNote?: unknown;
+      };
+      if (typeof body.sessionId !== 'string' || !body.sessionId.trim()) {
+        res.status(400).json({ error: 'Missing sessionId' });
+        return;
+      }
+      const history: BotHistoryItem[] = Array.isArray(body.history)
+        ? body.history
+            .filter((item): item is BotHistoryItem => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              sender: item.sender === 'me' || item.sender === 'stranger' ? item.sender : 'system',
+              text: typeof item.text === 'string' ? item.text.slice(0, 1000) : '',
+              kind: typeof item.kind === 'string' ? item.kind : undefined,
+              stickerId: typeof item.stickerId === 'string' ? item.stickerId : undefined,
+            }))
+        : [];
+
+      const eventNote = typeof body.eventNote === 'string' ? body.eventNote.slice(0, 300) : undefined;
+      const reply = await generateBotReply(body.sessionId.trim(), history, eventNote);
+      res.json(reply);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to generate reply';
+      const status = message.includes('not found') ? 404 : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post('/api/bot/end', (req, res) => {
+    const body = (req.body || {}) as { sessionId?: unknown };
+    if (typeof body.sessionId === 'string' && body.sessionId.trim()) {
+      deleteBotSession(body.sessionId.trim());
+    }
+    res.json({ ok: true });
   });
 
   const server = http.createServer(app);
@@ -1259,7 +1325,11 @@ async function startServer(): Promise<void> {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: process.env.DISABLE_HMR !== 'true' },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

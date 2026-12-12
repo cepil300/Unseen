@@ -245,6 +245,10 @@ function SessionSummaryCard({ summary, lang, onDismiss }: SessionSummaryCardProp
           </div>
         )}
       </div>
+
+      <p className="mt-3 pt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] text-center text-[11px] font-mono tracking-wide text-[#666662] dark:text-[#A1A1AA]">
+        unseen.web.id
+      </p>
     </div>
   );
 }
