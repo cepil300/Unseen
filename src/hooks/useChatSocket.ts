@@ -345,21 +345,19 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       searchParamsRef.current = {
         ...searchParamsRef.current,
         inviteCode: undefined,
-        queuedAt: Date.now(),
+        queuedAt: undefined,
       };
-      phaseRef.current = 'queued';
-      setPhase('queued');
+      phaseRef.current = 'ended';
+      setPhase('ended');
       setQueueInviteCode(undefined);
       setPartnerTyping(false);
       setActiveGame(null);
-      setMessages([]);
       setBlockedReason(null);
-      setPartnerDistanceKm(null);
       setEndReason(reason);
       mySentCountRef.current = 0;
 
       prewarmKeyPair();
-      trackLobbyPresence('queued');
+      trackLobbyPresence('idle');
     },
     [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence],
   );
@@ -1670,22 +1668,19 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     searchParamsRef.current = {
       ...searchParamsRef.current,
       inviteCode: undefined,
-      queuedAt: Date.now(),
+      queuedAt: undefined,
     };
 
-    phaseRef.current = 'queued';
-    setPhase('queued');
+    phaseRef.current = 'ended';
+    setPhase('ended');
     setQueueInviteCode(undefined);
-    setMessages([]);
     setActiveGame(null);
     setPartnerTyping(false);
     setBlockedReason(null);
-    setPartnerDistanceKm(null);
     setEndReason('self_skipped');
     mySentCountRef.current = 0;
 
-    trackLobbyPresence('queued');
-    window.setTimeout(() => attemptMatchRef.current(), 80);
+    trackLobbyPresence('idle');
   }, [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence]);
 
   const reportPartner = useCallback(
@@ -1719,22 +1714,19 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       searchParamsRef.current = {
         ...searchParamsRef.current,
         inviteCode: undefined,
-        queuedAt: Date.now(),
+        queuedAt: undefined,
       };
 
-      phaseRef.current = 'queued';
-      setPhase('queued');
+      phaseRef.current = 'ended';
+      setPhase('ended');
       setQueueInviteCode(undefined);
-      setMessages([]);
       setActiveGame(null);
       setPartnerTyping(false);
       setBlockedReason(null);
-      setPartnerDistanceKm(null);
       setEndReason('reported');
       mySentCountRef.current = 0;
 
-      trackLobbyPresence('queued');
-      window.setTimeout(() => attemptMatchRef.current(), 80);
+      trackLobbyPresence('idle');
     },
     [cleanupRoomChannel, finalizeSessionSummary, prewarmKeyPair, trackLobbyPresence],
   );

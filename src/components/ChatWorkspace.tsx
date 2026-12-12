@@ -818,7 +818,9 @@ export function ChatWorkspace({
                         ? c.endedSelf
                         : endReason === 'disconnected'
                           ? c.endedDisconnected
-                          : c.endedSkipped}
+                          : endReason === 'reported'
+                            ? c.summary.reasons.reported
+                            : c.endedSkipped}
                     </p>
                     <p className="text-xs text-[#666662] dark:text-[#A1A1AA]">{c.ephemeralNote}</p>
                   </div>
