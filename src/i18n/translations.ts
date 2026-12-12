@@ -129,7 +129,7 @@ export const TRANSLATIONS = {
         'Melempar jaring ke seluruh semesta internet demi menemukan satu jiwa online yang sama-sama lagi gabut.',
       sameCountry: 'Negara sama',
       approxKm: (km: number) => `~${km} km`,
-      wsConnecting: 'Menghubungkan ke Supabase Realtime...',
+      wsConnecting: 'Menghubungkan...',
       queueStatus: (online: number, queue: number) =>
         `${online} orang online · ${queue} dalam antrean`,
       copyLink: 'Salin Tautan Ruang',
@@ -376,7 +376,7 @@ export const TRANSLATIONS = {
         "Casting a net across the whole internet universe to find one online soul who's just as bored.",
       sameCountry: 'Same country',
       approxKm: (km: number) => `~${km} km`,
-      wsConnecting: 'Connecting to Supabase Realtime...',
+      wsConnecting: 'Connecting...',
       queueStatus: (online: number, queue: number) =>
         `${online} online · ${queue} waiting`,
       copyLink: 'Copy Room Link',

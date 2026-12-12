@@ -46,18 +46,50 @@ export function ChatConnectionHeader({
   partnerCountry,
 }: ChatConnectionHeaderProps) {
   const [matchKey, setMatchKey] = useState(0);
+  const [disconnectKey, setDisconnectKey] = useState(0);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [bridgeWidth, setBridgeWidth] = useState(320);
+
   const prevPhaseRef = useRef<ChatPhase>(phase);
+  const disconnectTimerRef = useRef<number | null>(null);
   const bridgeRef = useRef<HTMLDivElement | null>(null);
   const basePathRef = useRef<SVGPathElement | null>(null);
   const overlayPathRef = useRef<SVGPathElement | null>(null);
 
   useEffect(() => {
-    if (phase === 'matched' && prevPhaseRef.current !== 'matched') {
-      setMatchKey((k) => k + 1);
-    }
+    const prev = prevPhaseRef.current;
     prevPhaseRef.current = phase;
+
+    if (phase === 'matched' && prev !== 'matched') {
+      if (disconnectTimerRef.current) {
+        window.clearTimeout(disconnectTimerRef.current);
+        disconnectTimerRef.current = null;
+      }
+      setIsDisconnecting(false);
+      setMatchKey((k) => k + 1);
+      return;
+    }
+
+    if (prev === 'matched' && (phase === 'queued' || phase === 'ended')) {
+      if (disconnectTimerRef.current) {
+        window.clearTimeout(disconnectTimerRef.current);
+      }
+      setIsDisconnecting(true);
+      setDisconnectKey((k) => k + 1);
+      disconnectTimerRef.current = window.setTimeout(() => {
+        disconnectTimerRef.current = null;
+        setIsDisconnecting(false);
+      }, 850);
+    }
   }, [phase]);
+
+  useEffect(() => {
+    return () => {
+      if (disconnectTimerRef.current) {
+        window.clearTimeout(disconnectTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const el = bridgeRef.current;
@@ -80,7 +112,7 @@ export function ChatConnectionHeader({
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
-  const isSearching = phase === 'queued';
+  const isSearching = phase === 'queued' && !isDisconnecting;
   const isMatched = phase === 'matched';
   const showPartnerFlag = (isMatched || phase === 'ended') && Boolean(partnerCountry);
 
@@ -94,7 +126,7 @@ export function ChatConnectionHeader({
       overlayPathRef.current?.setAttribute('d', d);
     };
 
-    if (prefersReduced || phase === 'ended') {
+    if (prefersReduced || phase === 'ended' || isDisconnecting) {
       applyPath(buildWavePath(bridgeWidth, 0, 0, 2));
       return;
     }
@@ -116,9 +148,10 @@ export function ChatConnectionHeader({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [bridgeWidth, isSearching, phase, matchKey]);
+  }, [bridgeWidth, isSearching, isDisconnecting, phase, matchKey]);
 
   const initialLinePath = buildWavePath(bridgeWidth, 0, 0, 2);
+  const midX = bridgeWidth / 2;
 
   return (
     <div
@@ -131,7 +164,7 @@ export function ChatConnectionHeader({
           <CircularFlag country={myCountry} />
         </div>
 
-        {/* Center Full-Width Straight Waving Connecting Line */}
+        {/* Center Full-Width Straight Waving / Severed Connecting Line */}
         <div
           ref={bridgeRef}
           className="relative flex-1 min-w-0 h-10 overflow-visible pointer-events-none"
@@ -142,7 +175,62 @@ export function ChatConnectionHeader({
             fill="none"
             className="w-full h-10 overflow-visible"
           >
-            {isSearching ? (
+            {isDisconnecting ? (
+              <g key={`disconnect-${disconnectKey}`}>
+                {/* Left severed half pulling back from center */}
+                <path
+                  d={`M 0 20 L ${(midX - 2).toFixed(1)} 20`}
+                  pathLength={100}
+                  stroke="#EF4444"
+                  strokeWidth="1.8"
+                  strokeDasharray="100 100"
+                  strokeLinecap="round"
+                  fill="none"
+                  className="animate-chat-disconnect-retract"
+                />
+                {/* Right severed half pulling back from center */}
+                <path
+                  d={`M ${bridgeWidth} 20 L ${(midX + 2).toFixed(1)} 20`}
+                  pathLength={100}
+                  stroke="#EF4444"
+                  strokeWidth="1.8"
+                  strokeDasharray="100 100"
+                  strokeLinecap="round"
+                  fill="none"
+                  className="animate-chat-disconnect-retract"
+                />
+                {/* Center break spark */}
+                <g className="animate-chat-disconnect-spark">
+                  <circle
+                    cx={midX}
+                    cy={20}
+                    r={6.5}
+                    stroke="#EF4444"
+                    strokeOpacity="0.85"
+                    strokeWidth="1.4"
+                    fill="none"
+                  />
+                  <line
+                    x1={midX - 3}
+                    y1={17}
+                    x2={midX + 3}
+                    y2={23}
+                    stroke="#EF4444"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={midX + 3}
+                    y1={17}
+                    x2={midX - 3}
+                    y2={23}
+                    stroke="#EF4444"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </g>
+              </g>
+            ) : isSearching ? (
               <>
                 <path
                   ref={basePathRef}
@@ -190,15 +278,24 @@ export function ChatConnectionHeader({
                 />
               </g>
             ) : (
-              <path
-                ref={basePathRef}
-                d={initialLinePath}
-                stroke="currentColor"
-                strokeOpacity="0.16"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                fill="none"
-              />
+              <>
+                <path
+                  d={`M 0 20 L ${Math.max(0, midX - 10).toFixed(1)} 20`}
+                  stroke="currentColor"
+                  strokeOpacity="0.16"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <path
+                  d={`M ${Math.min(bridgeWidth, midX + 10).toFixed(1)} 20 L ${bridgeWidth} 20`}
+                  stroke="currentColor"
+                  strokeOpacity="0.16"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </>
             )}
           </svg>
         </div>
@@ -220,12 +317,11 @@ export function ChatConnectionHeader({
           )}
 
           <div
-            key={isMatched ? `frame-${matchKey}` : 'frame-idle'}
             className={`relative w-full h-full rounded-full overflow-hidden ${
-              isMatched
-                ? 'bg-[#14171D] animate-chat-frame-flash'
-                : isSearching
-                  ? 'bg-[#12161E] ring-1 ring-[#00E5FF]/45'
+              isSearching
+                ? 'bg-[#12161E] ring-1 ring-[#00E5FF]/45'
+                : isDisconnecting && phase === 'queued'
+                  ? 'bg-[#12161E] ring-1 ring-[#EF4444]/45 transition-colors duration-300'
                   : 'bg-[#14171D] ring-1 ring-black/10 dark:ring-white/15'
             }`}
           >

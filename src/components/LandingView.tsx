@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Languages, MapPin, Moon, Sun, X } from 'lucide-react';
 import type { Language } from '../../shared/types.ts';
 import { getCopy } from '../i18n/translations.ts';
@@ -11,6 +11,7 @@ interface LandingViewProps {
   onToggleNearest: () => void;
   darkMode: boolean;
   onToggleDark: () => void;
+  onlineCount?: number;
   onStartChat: () => void;
 }
 
@@ -23,23 +24,43 @@ export function LandingView({
   onToggleNearest,
   darkMode,
   onToggleDark,
+  onlineCount = 0,
   onStartChat,
 }: LandingViewProps) {
   const [activeInfo, setActiveInfo] = useState<InfoTab | null>(null);
+  const [fakeOnlineBase, setFakeOnlineBase] = useState<number>(
+    () => 1120 + Math.floor(Math.random() * 260),
+  );
   const copy = getCopy(lang);
   const infoTabs = copy.landing.infoTabs;
 
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setFakeOnlineBase((prev) => {
+        const delta = Math.floor(Math.random() * 17) - 8;
+        const next = prev + delta;
+        return Math.min(1500, Math.max(1000, next));
+      });
+    }, 2800);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const displayedOnline = Math.max(1000, fakeOnlineBase + Math.max(0, onlineCount - 1));
+
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1]">
-      {/* Clean 3-Zone Top Bar with Language Selector in Top Right Corner */}
-      <header className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
-        <a
-          href="#top"
-          className="font-display text-lg font-bold tracking-tight text-[#111111] dark:text-[#F3F3F1] inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-        >
-          <UnseenLogo variant="icon" size="sm" />
-          <span>{copy.brand}</span>
-        </a>
+      {/* Clean 3-Zone Top Bar with Online Counter on Left and Language Selector on Right */}
+      <header className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#111111]/85 dark:text-[#F3F3F1]/85 whitespace-nowrap shrink-0 select-none">
+          <span
+            aria-hidden="true"
+            className="w-2 h-2 rounded-full bg-[#22C55E] shrink-0 shadow-[0_0_6px_rgba(34,197,94,0.65)]"
+          />
+          <span className="font-mono font-semibold tabular-nums">
+            {displayedOnline.toLocaleString('en-US')}
+          </span>
+          <span className="text-[#666662] dark:text-[#A1A1AA]">Online</span>
+        </div>
 
         <nav className="hidden md:flex items-center gap-6 text-xs sm:text-sm font-medium text-[#666662] dark:text-[#A1A1AA]">
           <button

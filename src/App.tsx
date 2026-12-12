@@ -202,6 +202,7 @@ export default function App() {
       onToggleNearest={() => setNearest((n) => !n)}
       darkMode={darkMode}
       onToggleDark={() => setDarkMode((d) => !d)}
+      onlineCount={chat.stats.onlineCount}
       onStartChat={handleStartChat}
     />
   );

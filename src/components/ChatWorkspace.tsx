@@ -32,7 +32,6 @@ import { DEFAULT_EMOJIS, GIFS, GIF_MAP, STICKERS, STICKER_MAP } from '../data/st
 import { GamePickerGrid } from './GamePickerGrid.tsx';
 import { MiniGamesPanel } from './MiniGamesPanel.tsx';
 import { EndedIllustration, SearchingIllustration } from './MinimalIllustrations.tsx';
-import { UnseenLogo } from './UnseenLogo.tsx';
 import { ChatConnectionHeader } from './ChatConnectionHeader.tsx';
 
 interface ChatWorkspaceProps {
@@ -340,7 +339,12 @@ export function ChatWorkspace({
 
           <div className="min-w-0 flex-1 flex items-center">
             <span className="font-display font-bold text-sm sm:text-base tracking-tight inline-flex items-center gap-1.5 min-w-0">
-              <UnseenLogo variant="icon" size="sm" />
+              <img
+                src={`${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}logo.png`}
+                alt=""
+                aria-hidden="true"
+                className="w-5 h-5 sm:w-[22px] sm:h-[22px] object-contain shrink-0 select-none drop-shadow-[0_1px_1px_rgba(15,23,42,0.16)] dark:drop-shadow-none"
+              />
               <span className="truncate">{copy.brand}</span>
             </span>
           </div>
@@ -576,8 +580,9 @@ export function ChatWorkspace({
               </div>
             </div>
           ) : (
-            /* Borderless Message Stream */
-            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-2 sm:px-4 py-4 sm:py-5 space-y-3.5">
+            /* Borderless Message Stream (anchored from bottom) */
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-2 sm:px-4 py-4 sm:py-5 flex flex-col">
+              <div className="mt-auto space-y-3.5">
               {messages.map((msg) => {
                 if (msg.kind === 'prompt') {
                   return (
@@ -709,6 +714,7 @@ export function ChatWorkspace({
               )}
 
               <div ref={messagesEndRef} />
+              </div>
             </div>
           )}
 
