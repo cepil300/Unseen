@@ -952,34 +952,32 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       bubbles: Array<{ text: string; translatedText?: string }>,
       stickerId?: string,
       shouldLeave?: boolean,
-      emotion?: { mood?: string; energy?: number },
-      alreadyShownTyping = false,
+      _emotion?: { mood?: string; energy?: number },
+      isReplyToUser = true,
     ) => {
       clearBotInactivityTimer();
+      setPartnerTyping(false);
+
       const isCurrentBotRoom = () =>
         phaseRef.current === 'matched' &&
         activeRoomRef.current?.roomId === roomId &&
         Boolean(activeRoomRef.current?.isBot);
 
-      const energy = typeof emotion?.energy === 'number' ? emotion.energy : 6;
-      const mood = emotion?.mood || 'neutral';
-      const paceMultiplier =
-        mood === 'excited' || mood === 'annoyed' || energy >= 8
-          ? 0.8
-          : mood === 'tired' || mood === 'sad' || mood === 'shy' || energy <= 3
-            ? 1.15
-            : 1;
+      // Deliver strictly ONE bubble per bot reply
+      const singleBubble = bubbles.find((b) => b.text.trim().length > 0);
+
+      // Hold 1.5s - 3.0s before showing typing indicator (simulates reading the user's message)
+      const readingDelayMs = isReplyToUser
+        ? 1500 + Math.floor(Math.random() * 1501)
+        : 300 + Math.floor(Math.random() * 250);
 
       let cursorMs = 0;
 
-      bubbles.forEach((bubble, index) => {
-        const isFirstAfterApi = index === 0 && alreadyShownTyping;
-        const baseGap = isFirstAfterApi ? 0 : index === 0 ? 80 : 180 + Math.floor(Math.random() * 180);
-        const startTypingAt = cursorMs + Math.round(baseGap * paceMultiplier);
-        const rawDuration = isFirstAfterApi
-          ? 240 + Math.floor(Math.random() * 180)
-          : Math.min(950, Math.max(320, bubble.text.length * 22 + Math.floor(Math.random() * 180)));
-        const typingDuration = Math.round(rawDuration * paceMultiplier);
+      if (singleBubble) {
+        const cleanText = singleBubble.text.trim();
+        const msPerChar = 45 + Math.floor(Math.random() * 21); // 45-65 ms per char
+        const typingDuration = Math.min(6000, Math.max(2000, cleanText.length * msPerChar));
+        const startTypingAt = readingDelayMs;
         const deliverAt = startTypingAt + typingDuration;
 
         const tStart = window.setTimeout(() => {
@@ -999,7 +997,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             {
               id: msgId,
               sender: 'stranger',
-              text: bubble.text,
+              text: cleanText,
               timestamp: Date.now(),
               kind: 'text',
             },
@@ -1008,10 +1006,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
         botTypingTimersRef.current.push(tStart, tSend);
         cursorMs = deliverAt;
-      });
-
-      if (stickerId && VALID_STICKER_IDS.has(stickerId)) {
-        const stickerAt = cursorMs + (bubbles.length > 0 ? 320 : 450);
+      } else if (stickerId && VALID_STICKER_IDS.has(stickerId)) {
+        const stickerAt = readingDelayMs + 600;
         const tSticker = window.setTimeout(() => {
           if (!isCurrentBotRoom()) return;
           setPartnerTyping(false);
@@ -1032,10 +1028,12 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         }, stickerAt);
         botTypingTimersRef.current.push(tSticker);
         cursorMs = stickerAt;
+      } else if (shouldLeave) {
+        cursorMs = readingDelayMs;
       }
 
       if (shouldLeave) {
-        const leaveAt = cursorMs + 1200;
+        const leaveAt = cursorMs + 1100;
         const tLeave = window.setTimeout(() => {
           if (!isCurrentBotRoom()) return;
           requeueAfterPartnerLeft('skipped');
@@ -1082,16 +1080,6 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         const controller = new AbortController();
         botAbortRef.current = controller;
 
-        const typingHintTimer = window.setTimeout(() => {
-          if (
-            phaseRef.current === 'matched' &&
-            activeRoomRef.current?.roomId === roomId &&
-            botAbortRef.current === controller
-          ) {
-            setPartnerTyping(true);
-          }
-        }, 220);
-
         try {
           const res = await fetch(botApiUrl('/api/bot/reply'), {
             method: 'POST',
@@ -1111,12 +1099,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             }),
           });
 
-          window.clearTimeout(typingHintTimer);
-
           if (!res.ok) {
             if (res.status === 429) {
               if (rateLimitRetriesLeft > 0) {
-                setPartnerTyping(true);
+                setPartnerTyping(false);
                 setBlockedReason(null);
                 botDebounceTimerRef.current = window.setTimeout(() => {
                   botDebounceTimerRef.current = null;
@@ -1159,11 +1145,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             activeRoomRef.current.botSessionState = data.sessionState;
           }
 
-          const replyBubbles = Array.isArray(data.bubbles)
+          const rawBubbles = Array.isArray(data.bubbles)
             ? data.bubbles
             : Array.isArray(data.messages)
               ? data.messages.map((text) => ({ text }))
               : [];
+          const replyBubbles = rawBubbles
+            .filter((b) => typeof b?.text === 'string' && b.text.trim().length > 0)
+            .slice(0, 1);
 
           if (replyBubbles.length > 0 || data.stickerId || data.shouldLeave) {
             deliverBotSequence(
@@ -1179,7 +1168,6 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             resetBotInactivityTimer(roomId);
           }
         } catch {
-          window.clearTimeout(typingHintTimer);
           setPartnerTyping(false);
           if (
             phaseRef.current === 'matched' &&
@@ -1189,7 +1177,6 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             resetBotInactivityTimer(roomId);
           }
         } finally {
-          window.clearTimeout(typingHintTimer);
           if (botAbortRef.current === controller) {
             botAbortRef.current = null;
           }
@@ -1394,7 +1381,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           ) {
             return;
           }
-          deliverBotSequence(roomId, [openerBubble]);
+          deliverBotSequence(roomId, [openerBubble], undefined, undefined, undefined, false);
         }, delayBeforeOpener);
         botTypingTimersRef.current.push(tOpener);
       } else {
