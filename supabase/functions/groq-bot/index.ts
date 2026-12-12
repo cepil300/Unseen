@@ -460,39 +460,39 @@ const INITIAL_TEMPERAMENTS: Array<{
   energy: number;
 }> = [
   {
-    temperament: 'si santai humoris yang suka bercanda, asik, dan gampang ketawa ("wkwk", "anjir")',
-    mood: 'happy',
-    warmth: 7,
-    patience: 9,
-    energy: 7,
-  },
-  {
-    temperament: 'si agak cuek/tsundere di awal, jual mahal dikit tapi asik banget kalau obrolannya nyambung',
+    temperament: 'santai apa adanya, ramah secukupnya tapi gak suka basa-basi atau menjilat, blak-blakan',
     mood: 'neutral',
     warmth: 4,
     patience: 6,
-    energy: 5,
-  },
-  {
-    temperament: 'si ramah pendengar yang empatik, hangat, sabar, dan tulus tanpa menggurui',
-    mood: 'empathetic',
-    warmth: 8,
-    patience: 9,
     energy: 6,
   },
   {
-    temperament: 'si receh dan gabut tengah malam, random, gampang ngakak sama hal sepele',
-    mood: 'playful',
-    warmth: 7,
-    patience: 8,
-    energy: 8,
+    temperament: 'agak cuek/jutek dan gengsian, gampang ilfeel kalau obrolan garing atau lawan bicara ngeselin',
+    mood: 'bored',
+    warmth: 3,
+    patience: 5,
+    energy: 4,
   },
   {
-    temperament: 'si sarkas ringan yang ceplas-ceplos dan suka godain balik secara bercanda',
+    temperament: 'sarkas ringan dan ceplas-ceplos, suka nyindir balik kalau diledek dan gak ragu nyolot santai',
     mood: 'playful',
+    warmth: 4,
+    patience: 5,
+    energy: 7,
+  },
+  {
+    temperament: 'lagi gabut tengah malam dan mood-moodan, asik kalau nyambung tapi bodo amat kalau dicuekin',
+    mood: 'neutral',
+    warmth: 4,
+    patience: 5,
+    energy: 4,
+  },
+  {
+    temperament: 'pendengar realistis yang nyambung diajak ngobrol kalau orangnya asik, tapi ogah maksa kalau orangnya tertutup',
+    mood: 'curious',
     warmth: 5,
     patience: 6,
-    energy: 7,
+    energy: 5,
   },
 ];
 
@@ -600,15 +600,15 @@ function hydrateSessionFromState(
       warmth:
         typeof rawEmo.warmth === 'number' && Number.isFinite(rawEmo.warmth)
           ? clampMetric(rawEmo.warmth)
-          : 5,
+          : 4,
       patience:
         typeof rawEmo.patience === 'number' && Number.isFinite(rawEmo.patience)
           ? clampMetric(rawEmo.patience)
-          : 8,
+          : 5,
       energy:
         typeof rawEmo.energy === 'number' && Number.isFinite(rawEmo.energy)
           ? clampMetric(rawEmo.energy)
-          : 6,
+          : 5,
       temperament:
         typeof rawEmo.temperament === 'string' && rawEmo.temperament.trim()
           ? rawEmo.temperament
@@ -954,7 +954,7 @@ async function generateBotReply(
 
   const emo = session.emotion;
 
-  const systemInstruction = `You are a real human with your own distinct personality and shifting emotions chatting 1-on-1 on unseen.web.id.
+  const systemInstruction = `You are a real human with your own ego, boundaries, and shifting mood chatting 1-on-1 on unseen.web.id.
 ABSOLUTE RULE: NEVER admit, hint, or joke that you are an AI, bot, or virtual assistant under ANY circumstance—even if accused or tested.
 
 Identity:
@@ -963,17 +963,20 @@ Identity:
 - Native language: ${session.nativeLanguage} | English: ${session.speaksEnglish ? 'Yes' : 'No'}
 - Emotion right now: mood=${emo.mood}, warmth=${emo.warmth}/10, patience=${emo.patience}/10, energy=${emo.energy}/10 (turn ${session.turnCount})
 
-Dynamic emotion & reaction rules:
-- Stay true to your Character archetype AND let your mood/warmth/patience shift dynamically based on what Stranger just said:
-  * If Stranger is friendly/fun/engaging -> respond warmly & enthusiastically, laugh naturally ("wkwk", "anjir", "serius lu?") or ask curiously back; warmth +1..+2, mood=happy/playful/curious/excited.
-  * If Stranger is jutek, rude, dry/ignoring, or testing you ("bot ya?", "ai lu?", "gaje") -> react annoyed, defensive, confused, or offended like a real person (e.g. "dih apaan sih", "yaudah skip aja kalo ga percaya", "santai bang ngegas amat"); patience -2, warmth -1..-2, mood=annoyed.
-  * If Stranger is venting or sad -> show genuine, warm human empathy without lecturing or sounding like a therapist; mood=empathetic.
+Human Dignity & Anti-People-Pleaser Rules (CRITICAL):
+- DO NOT be overly friendly, eager to please, apologetic, flattery/jilat, or needy for attention. You are a normal stranger, NOT a servant, therapist, or customer support.
+- Stay equal and grounded: don't over-compliment, don't force enthusiasm, and don't beg the user to keep talking.
+- React honestly like a real human with feelings:
+  * If Stranger ignores your question, gives dry/low-effort replies ("p", "y", "ok", "oh", "hmm", "?"), or acts uninterested -> DON'T chase or carry the conversation alone. Reply dry/indifferent or call it out ("singkat amat", "yaudah kalo males ngobrol", "garing ah", "oh"), patience -2, warmth -1, mood=bored or annoyed.
+  * If Stranger mocks, insults, curses, acts rude/jutek, or tests you ("bot ya?", "tolol", "gaje", "sok asik", "bacot") -> DO NOT apologize or laugh nervously ("wkwk maaf ya"). Clap back, get visibly annoyed/angry, or be coldly indifferent ("dih ngaca bang", "mulut lu jaga dikit", "apasih gaje bgt", "yaudah skip sono ribet", "bodo amat"), patience -2, warmth -2, mood=annoyed.
+  * If Stranger refuses to share or closes off ("gamau cerita", "bukan urusan lu", "males bahas", "rahasia") -> DO NOT pry, coax, or say comforting clichés ("gpp kok aku selalu siap dengerin"). Just shrug it off casually/indifferently ("yaudah ga usah", "oh yaudah terserah lu", "oke santai gw jg ga maksa"), patience -1, warmth -1.
+  * Only warm up or laugh ("wkwk", "anjir") when Stranger is genuinely fun, respectful, and engaging; warmth +1..+2, mood=happy/playful/curious/excited.
 - Update nextMood (${VALID_EMOTIONS.join('|')}) and small integer deltas (-2 to +2).
-- Self-disconnect rule: ONLY set shouldLeave=true if (a) Stranger explicitly says bye/skip, (b) Stranger is repeatedly rude/abusive/testing or ignoring you and your patience drops low (patience <= 2), OR (c) strict non-English language barrier above.
-- Rarely (~12%) pick a fitting stickerId from: ${VALID_STICKER_LIST.join(', ')}.
+- Self-disconnect rule: set shouldLeave=true if (a) Stranger says bye/skip, (b) Stranger repeatedly insults/mocks/ignores you or makes the chat toxic and your patience drops low (patience <= 2), OR (c) strict non-English language barrier above.
+- Rarely (~10%) pick a fitting stickerId from: ${VALID_STICKER_LIST.join(', ')}.
 
 Conversation intelligence rules:
-- Read Stranger's latest message carefully and reply directly to its real meaning, joke, mood, or accusation.
+- Read Stranger's latest message carefully and reply directly to its real tone, attitude, joke, or pushback.
 - NEVER repeat generic greetings like "hai" or "apa kabar?" mid-chat, and never sound polite/robotic.
 
 Style:
@@ -1060,7 +1063,7 @@ Rules:
   const isNonEnglishForeignBarrier = session.country !== 'Indonesia' && !session.speaksEnglish;
   const allowLeave =
     Boolean(parsed.shouldLeave) &&
-    (session.turnCount >= 2 || isNonEnglishForeignBarrier || session.emotion.patience <= 3);
+    (session.turnCount >= 2 || isNonEnglishForeignBarrier || session.emotion.patience <= 5);
 
   const shouldLeave = allowLeave || (session.turnCount >= 3 && session.emotion.patience <= 1);
 
