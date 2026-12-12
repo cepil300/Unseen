@@ -48,7 +48,10 @@ export type ChatPhase = 'idle' | 'queued' | 'matched' | 'ended';
 
 const BROWSER_ID_KEY = 'duaasing_browser_id';
 const BAN_KEY = 'duaasing_ban';
-const BOT_API_BASE = (import.meta.env.VITE_BOT_API_URL || '').trim().replace(/\/+$/, '');
+const DEFAULT_BOT_API_URL = 'https://ngnwneaxymxyrtiftyjk.supabase.co/functions/v1/groq-bot';
+const BOT_API_BASE = (import.meta.env.VITE_BOT_API_URL || DEFAULT_BOT_API_URL)
+  .trim()
+  .replace(/\/+$/, '');
 const botApiUrl = (path: string) => `${BOT_API_BASE}${path}`;
 const BOT_SUPABASE_ANON_KEY = (
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||

@@ -546,18 +546,53 @@ function getAiClient(): GoogleGenAI {
   return aiClient;
 }
 
-const DEFAULT_GROQ_MODEL = (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
+const DEFAULT_GROQ_MODEL = (process.env.GROQ_MODEL || '').trim();
+const GROQ_MODEL_CANDIDATES = [
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3-32b',
+];
+let resolvedGroqModel: string | null = null;
 
-async function callGroqJson<T>(
+async function fetchAvailableGroqChatModels(apiKey: string): Promise<string[]> {
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { data?: Array<{ id?: string }> };
+    const ids = (data.data ?? [])
+      .map((m) => (typeof m.id === 'string' ? m.id.trim() : ''))
+      .filter(
+        (id) =>
+          id.length > 0 &&
+          !/whisper|tts|guard|orpheus|playai|moderation|safeguard/i.test(id),
+      );
+    ids.sort((a, b) => {
+      const score = (id: string) =>
+        /llama-3\.3|llama-3\.1|llama-4/i.test(id)
+          ? 0
+          : /llama|qwen|gpt-oss|gemma/i.test(id)
+            ? 1
+            : 2;
+      return score(a) - score(b);
+    });
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+async function requestGroqCompletion(
+  apiKey: string,
+  model: string,
   systemInstruction: string,
   userPrompt: string,
-  model = DEFAULT_GROQ_MODEL,
-): Promise<T> {
-  const apiKey = getServerGroqApiKey();
-  if (!apiKey) {
-    throw new Error('GROQ_API_KEY is not configured on the server.');
-  }
-
+): Promise<{ ok: true; content: string } | { ok: false; status: number; errText: string }> {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -579,20 +614,81 @@ async function callGroqJson<T>(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`Groq API error (${res.status}): ${errText.slice(0, 400)}`);
+    return { ok: false, status: res.status, errText };
   }
 
   const payload = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
-  const raw = (payload.choices?.[0]?.message?.content ?? '{}').trim();
-  const cleaned = raw
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
+  return { ok: true, content: (payload.choices?.[0]?.message?.content ?? '{}').trim() };
+}
 
-  return JSON.parse(cleaned) as T;
+async function callGroqJson<T>(
+  systemInstruction: string,
+  userPrompt: string,
+  preferredModel?: string,
+): Promise<T> {
+  const apiKey = getServerGroqApiKey();
+  if (!apiKey) {
+    throw new Error('GROQ_API_KEY is not configured on the server.');
+  }
+
+  const initialCandidates = Array.from(
+    new Set(
+      [preferredModel, resolvedGroqModel, DEFAULT_GROQ_MODEL, ...GROQ_MODEL_CANDIDATES].filter(
+        (m): m is string => Boolean(m && m.trim()),
+      ),
+    ),
+  );
+
+  const tried = new Set<string>();
+  let lastError = 'Groq API request failed';
+
+  const tryCandidates = async (candidates: string[]): Promise<T | null> => {
+    for (const candidate of candidates) {
+      if (tried.has(candidate)) continue;
+      tried.add(candidate);
+
+      const result = await requestGroqCompletion(
+        apiKey,
+        candidate,
+        systemInstruction,
+        userPrompt,
+      );
+      if (result.ok) {
+        resolvedGroqModel = candidate;
+        const cleaned = result.content
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        return JSON.parse(cleaned) as T;
+      }
+
+      lastError = `Groq API error (${result.status}): ${result.errText.slice(0, 400)}`;
+      const isModelMissing =
+        result.status === 404 ||
+        result.errText.includes('model_not_found') ||
+        result.errText.includes('does not exist') ||
+        result.errText.includes('decommissioned');
+
+      if (!isModelMissing) {
+        throw new Error(lastError);
+      }
+    }
+    return null;
+  };
+
+  const firstPass = await tryCandidates(initialCandidates);
+  if (firstPass !== null) return firstPass;
+
+  const discovered = await fetchAvailableGroqChatModels(apiKey);
+  if (discovered.length > 0) {
+    const secondPass = await tryCandidates(discovered);
+    if (secondPass !== null) return secondPass;
+  }
+
+  throw new Error(lastError);
 }
 
 export function createBotSession(
