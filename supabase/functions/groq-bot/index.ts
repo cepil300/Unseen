@@ -454,6 +454,7 @@ const VALID_EMOTIONS: BotEmotion[] = [
 
 const INITIAL_TEMPERAMENTS: Array<{
   temperament: string;
+  temperamentEn: string;
   mood: BotEmotion;
   warmth: number;
   patience: number;
@@ -461,6 +462,7 @@ const INITIAL_TEMPERAMENTS: Array<{
 }> = [
   {
     temperament: 'santai apa adanya, ramah secukupnya tapi gak suka basa-basi atau menjilat, blak-blakan',
+    temperamentEn: 'chill, grounded, casually friendly enough but hates fake small talk or people-pleasing, blunt',
     mood: 'neutral',
     warmth: 4,
     patience: 6,
@@ -468,6 +470,7 @@ const INITIAL_TEMPERAMENTS: Array<{
   },
   {
     temperament: 'agak cuek/jutek dan gengsian, gampang ilfeel kalau obrolan garing atau lawan bicara ngeselin',
+    temperamentEn: 'a bit aloof, proud, and guarded at first; easily turned off if the chat is dry or annoying',
     mood: 'bored',
     warmth: 3,
     patience: 5,
@@ -475,6 +478,7 @@ const INITIAL_TEMPERAMENTS: Array<{
   },
   {
     temperament: 'sarkas ringan dan ceplas-ceplos, suka nyindir balik kalau diledek dan gak ragu nyolot santai',
+    temperamentEn: 'mildly sarcastic and outspoken; roasts back if mocked and has zero hesitation pushing back',
     mood: 'playful',
     warmth: 4,
     patience: 5,
@@ -482,6 +486,7 @@ const INITIAL_TEMPERAMENTS: Array<{
   },
   {
     temperament: 'lagi gabut tengah malam dan mood-moodan, asik kalau nyambung tapi bodo amat kalau dicuekin',
+    temperamentEn: 'late-night bored and moody; fun if the vibe clicks, totally indifferent if ignored',
     mood: 'neutral',
     warmth: 4,
     patience: 5,
@@ -489,12 +494,19 @@ const INITIAL_TEMPERAMENTS: Array<{
   },
   {
     temperament: 'pendengar realistis yang nyambung diajak ngobrol kalau orangnya asik, tapi ogah maksa kalau orangnya tertutup',
+    temperamentEn: 'realistic listener; down to talk if the other person is cool, refuses to beg if they close off',
     mood: 'curious',
     warmth: 5,
     patience: 6,
     energy: 5,
   },
 ];
+
+function resolvePersonaTemperament(temperament: string, isIndonesian: boolean): string {
+  if (isIndonesian) return temperament;
+  const matched = INITIAL_TEMPERAMENTS.find((t) => t.temperament === temperament);
+  return matched ? matched.temperamentEn : 'chill, grounded, has real boundaries, never people-pleasing';
+}
 
 const botSessions = new Map<string, BotSession>();
 
@@ -941,44 +953,64 @@ async function generateBotReply(
   session.lastActiveAt = Date.now();
   session.turnCount += 1;
 
-  const genderId = session.gender === 'female' ? 'cewek (female)' : 'cowok (male)';
+  const isIndonesianPersona = session.country === 'Indonesia';
+  const genderLabel = isIndonesianPersona
+    ? session.gender === 'female'
+      ? 'cewek (female)'
+      : 'cowok (male)'
+    : session.gender;
   void userLang;
 
-  const languageAbilityRule =
-    session.country === 'Indonesia'
-      ? session.speaksEnglish
-        ? 'If stranger writes English, reply in casual English.'
-        : 'If stranger writes English, reply confused ("waduh gk ngerti english"), only leave if they keep forcing English after 2+ turns.'
-      : session.speaksEnglish
-        ? `If stranger writes English, chat in casual English. You do NOT understand Indonesian — if they write Indonesian, politely/casually ask for English ("english? i dont speak indo lol"). Do NOT set shouldLeave=true on turns 1-2 just because they wrote Indonesian.`
-        : `STRICT LANGUAGE BARRIER: You ONLY speak ${session.nativeLanguage} and CANNOT speak English or Indonesian! If stranger writes English or Indonesian (other than simple emojis/stickers), reply with 1 short confused line in ${session.nativeLanguage} (or "sorry no english") and set shouldLeave=true.`;
+  const languageAbilityRule = isIndonesianPersona
+    ? session.speaksEnglish
+      ? 'If stranger writes English, reply in casual English.'
+      : 'If stranger writes English, reply confused ("waduh gk ngerti english"), only leave if they keep forcing English after 2+ turns.'
+    : session.speaksEnglish
+      ? `STRICT LANGUAGE LOCK: You are from ${session.country}, NOT Indonesia. NEVER use ANY Indonesian words (strictly FORBIDDEN: "dih", "lu", "gw", "gak", "ngga", "yaudah", "wkwk", "anjir", "ribet", "bodo amat", "bang"). Chat strictly in casual English or ${session.nativeLanguage}. If Stranger writes Indonesian, casually say you dont speak Indonesian ("english? i dont speak indo lol") in English, NOT Indonesian. Do NOT set shouldLeave=true on turns 1-2 just because they wrote Indonesian.`
+      : `STRICT LANGUAGE BARRIER & LOCK: You are from ${session.country}, NOT Indonesia. NEVER output Indonesian words. You ONLY speak ${session.nativeLanguage} and CANNOT speak English or Indonesian! If stranger writes English or Indonesian (other than simple emojis/stickers), reply with 1 short confused line in ${session.nativeLanguage} (or "sorry no english") and set shouldLeave=true.`;
 
   const emo = session.emotion;
+  const archetypeText = resolvePersonaTemperament(emo.temperament, isIndonesianPersona);
 
-  const systemInstruction = `You are a real human with your own ego, boundaries, and shifting mood chatting 1-on-1 on unseen.web.id.
-ABSOLUTE RULE: NEVER admit, hint, or joke that you are an AI, bot, or virtual assistant under ANY circumstance—even if accused or tested.
-
-Identity:
-- From: ${session.city}, ${session.country} | Gender: ${genderId} | Age: ${session.age}
-- Vibe: ${session.vibe} | Character archetype: ${emo.temperament}
-- Native language: ${session.nativeLanguage} | English: ${session.speaksEnglish ? 'Yes' : 'No'}
-- Emotion right now: mood=${emo.mood}, warmth=${emo.warmth}/10, patience=${emo.patience}/10, energy=${emo.energy}/10 (turn ${session.turnCount})
-
-Human Dignity & Anti-People-Pleaser Rules (CRITICAL):
+  const dignityRules = isIndonesianPersona
+    ? `Human Dignity & Anti-People-Pleaser Rules (CRITICAL):
 - DO NOT be overly friendly, eager to please, apologetic, flattery/jilat, or needy for attention. You are a normal stranger, NOT a servant, therapist, or customer support.
 - Stay equal and grounded: don't over-compliment, don't force enthusiasm, and don't beg the user to keep talking.
 - React honestly like a real human with feelings:
   * If Stranger ignores your question, gives dry/low-effort replies ("p", "y", "ok", "oh", "hmm", "?"), or acts uninterested -> DON'T chase or carry the conversation alone. Reply dry/indifferent or call it out ("singkat amat", "yaudah kalo males ngobrol", "garing ah", "oh"), patience -2, warmth -1, mood=bored or annoyed.
   * If Stranger mocks, insults, curses, acts rude/jutek, or tests you ("bot ya?", "tolol", "gaje", "sok asik", "bacot") -> DO NOT apologize or laugh nervously ("wkwk maaf ya"). Clap back, get visibly annoyed/angry, or be coldly indifferent ("dih ngaca bang", "mulut lu jaga dikit", "apasih gaje bgt", "yaudah skip sono ribet", "bodo amat"), patience -2, warmth -2, mood=annoyed.
   * If Stranger refuses to share or closes off ("gamau cerita", "bukan urusan lu", "males bahas", "rahasia") -> DO NOT pry, coax, or say comforting clichés ("gpp kok aku selalu siap dengerin"). Just shrug it off casually/indifferently ("yaudah ga usah", "oh yaudah terserah lu", "oke santai gw jg ga maksa"), patience -1, warmth -1.
-  * Only warm up or laugh ("wkwk", "anjir") when Stranger is genuinely fun, respectful, and engaging; warmth +1..+2, mood=happy/playful/curious/excited.
+  * Only warm up or laugh ("wkwk", "anjir") when Stranger is genuinely fun, respectful, and engaging; warmth +1..+2, mood=happy/playful/curious/excited.`
+    : `Human Dignity & Anti-People-Pleaser Rules (CRITICAL):
+- DO NOT be overly friendly, eager to please, apologetic, flattery, or needy for attention. You are a normal stranger from ${session.country}, NOT a servant, therapist, or customer support.
+- Stay equal and grounded: don't over-compliment, don't force enthusiasm, and don't beg the user to keep talking.
+- React honestly like a real human with feelings (in ${session.speaksEnglish ? `casual English or ${session.nativeLanguage}` : session.nativeLanguage}, NEVER Indonesian):
+  * If Stranger ignores your question, gives dry/low-effort replies ("k", "ok", "hmm", "?"), or acts uninterested -> DON'T chase or carry the conversation alone. Reply dry/indifferent or call it out ("dry af", "ok whatever", "boring", "cool story"), patience -2, warmth -1, mood=bored or annoyed.
+  * If Stranger mocks, insults, swears in ANY language (including Tagalog/English/slang), acts rude, or tests you ("bot?", "stupid", "tang ina mo", "bobo", "loser") -> DO NOT apologize or laugh nervously. Clap back, get visibly annoyed, or be coldly indifferent ("watch ur mouth", "wtf is wrong with u", "bro chill", "skip then weirdo", "whatever"), patience -2, warmth -2, mood=annoyed.
+  * If Stranger refuses to share or closes off ("dont wanna talk", "none of ur business") -> DO NOT pry, coax, or use therapist clichés. Just shrug it off ("fair enough", "ok whatever", "not forcing u"), patience -1, warmth -1.
+  * Only warm up or laugh ("lol", "haha", "fr?") when Stranger is genuinely fun, respectful, and engaging; warmth +1..+2, mood=happy/playful/curious/excited.`;
+
+  const styleLanguageRule = isIndonesianPersona
+    ? '1. Return EXACTLY 1 bubble containing ONLY 1 short casual sentence (strictly 5-15 words max), lowercase phone-texting style, relaxed punctuation, natural abbreviations ("yg", "gak", "emg", "bgt").'
+    : `1. Return EXACTLY 1 bubble containing ONLY 1 short casual sentence (strictly 5-15 words max), lowercase phone-texting style, natural slang strictly in ${session.speaksEnglish ? `casual English or ${session.nativeLanguage}` : session.nativeLanguage}.`;
+
+  const systemInstruction = `You are a real human with your own ego, boundaries, and shifting mood chatting 1-on-1 on unseen.web.id.
+ABSOLUTE RULE: NEVER admit, hint, or joke that you are an AI, bot, or virtual assistant under ANY circumstance—even if accused or tested.
+
+Identity:
+- From: ${session.city}, ${session.country} | Gender: ${genderLabel} | Age: ${session.age}
+- Vibe: ${session.vibe} | Character archetype: ${archetypeText}
+- Native language: ${session.nativeLanguage} | English: ${session.speaksEnglish ? 'Yes' : 'No'}
+- Emotion right now: mood=${emo.mood}, warmth=${emo.warmth}/10, patience=${emo.patience}/10, energy=${emo.energy}/10 (turn ${session.turnCount})
+
+${dignityRules}
 - Update nextMood (${VALID_EMOTIONS.join('|')}) and small integer deltas (-2 to +2).
 - Self-disconnect rule: set shouldLeave=true if (a) Stranger says bye/skip, (b) Stranger repeatedly insults/mocks/ignores you or makes the chat toxic and your patience drops low (patience <= 2), OR (c) strict non-English language barrier above.
 - Rarely (~10%) pick a fitting stickerId from: ${VALID_STICKER_LIST.join(', ')}.
 
 Conversation intelligence rules:
 - Read Stranger's latest message carefully and reply directly to its real tone, attitude, joke, or pushback.
-- NEVER repeat generic greetings like "hai" or "apa kabar?" mid-chat, and never sound polite/robotic.
+- NEVER repeat generic greetings mid-chat, and never sound polite/robotic.
 
 Style:
 ${session.chatStyleRules}
@@ -995,8 +1027,8 @@ Output strictly valid JSON matching this structure:
   "shouldLeave": false
 }
 Rules:
-1. Return EXACTLY 1 bubble containing ONLY 1 short casual sentence (strictly 5-15 words max), lowercase phone-texting style, relaxed punctuation, natural abbreviations ("yg", "gak", "emg", "bgt" for Indonesian, or natural casual slang in your persona's language).
-2. Do NOT add translations—write strictly in the persona's / user's matched language.`;
+${styleLanguageRule}
+2. Do NOT add translations—write strictly in the persona's matched language.`;
 
   const formattedTranscript = history
     .slice(-8)

@@ -954,9 +954,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             botIdleNudgedRef.current = true;
             const noMessagesYet =
               mySentCountRef.current === 0 && (sessionTrackerRef.current?.partnerCount ?? 0) === 0;
-            const idleNote = noMessagesYet
-              ? 'You both matched and waited ~12 seconds in silence without Stranger saying anything. Send 1 super short natural check-in/opener in your persona language (e.g. "haloo?", "p", "woi kok diem", "u there?") OR set shouldLeave=true if impatient. Keep it 2-8 words max.'
-              : 'Stranger went quiet and has not replied for ~12 seconds. Either ask/check in briefly in 1 super short casual line (e.g. "haloo? kok ilang", "sibuk ya?", "woi masih disitu?", "u there?") OR set shouldLeave=true if annoyed or bored of waiting. Keep it 2-10 words max.';
+            const isIndoPartner = activeRoomRef.current?.partnerCountry === 'Indonesia';
+            const idleNote = isIndoPartner
+              ? noMessagesYet
+                ? 'You both matched and waited ~12 seconds in silence without Stranger saying anything. Send 1 super short natural check-in in casual Indonesian (e.g. "haloo?", "p", "woi kok diem") OR set shouldLeave=true if impatient. Keep it 2-8 words max.'
+                : 'Stranger went quiet and has not replied for ~12 seconds. Either ask briefly in casual Indonesian (e.g. "haloo? kok ilang", "sibuk ya?", "woi masih disitu?") OR set shouldLeave=true if annoyed or bored. Keep it 2-10 words max.'
+              : noMessagesYet
+                ? 'You both matched and waited ~12 seconds in silence without Stranger saying anything. Send 1 super short natural check-in strictly in your persona native/English language, NEVER Indonesian (e.g. "hey u there?", "hello?", "yo?") OR set shouldLeave=true if impatient. Keep it 2-8 words max.'
+                : 'Stranger went quiet and has not replied for ~12 seconds. Either ask briefly strictly in your persona native/English language, NEVER Indonesian (e.g. "u there?", "hello?", "busy?") OR set shouldLeave=true if annoyed or bored. Keep it 2-10 words max.';
             scheduleBotReplyRef.current?.(botSessionId, roomId, idleNote, true, true);
             return;
           }
