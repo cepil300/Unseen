@@ -682,33 +682,6 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           });
           setPartnerTyping(false);
           setBlockedReason(null);
-
-          const targetLang = langRef.current;
-          const isTextMsg = (!msg.kind || msg.kind === 'text') && typeof msg.text === 'string' && msg.text.trim().length > 1;
-          const maybeForeign =
-            partner.country !== 'Indonesia' ||
-            targetLang === 'en' ||
-            /[^\x00-\x7F]/.test(msg.text);
-          if (isTextMsg && maybeForeign) {
-            void fetch(botApiUrl('/api/translate'), {
-              method: 'POST',
-              headers: getBotApiHeaders(),
-              body: JSON.stringify({ texts: [msg.text], targetLang }),
-            })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((resData: { translations?: Array<string | null> } | null) => {
-                const translated = resData?.translations?.[0];
-                if (!translated || activeRoomRef.current?.roomId !== roomId) return;
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === msg.id
-                      ? { ...m, translatedText: translated, translationLang: targetLang }
-                      : m,
-                  ),
-                );
-              })
-              .catch(() => {});
-          }
         });
       });
 
@@ -1027,8 +1000,6 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               id: msgId,
               sender: 'stranger',
               text: bubble.text,
-              translatedText: bubble.translatedText,
-              translationLang: bubble.translatedText ? langRef.current : undefined,
               timestamp: Date.now(),
               kind: 'text',
             },
@@ -1089,7 +1060,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         botDebounceTimerRef.current = null;
       }
 
-      const runRequest = async (retriedTyping = false) => {
+      const runRequest = async (retriedTyping = false, rateLimitRetriesLeft = 2) => {
         if (
           phaseRef.current !== 'matched' ||
           activeRoomRef.current?.roomId !== roomId ||
@@ -1100,7 +1071,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
         if (userTypingRef.current && !retriedTyping && !immediate) {
           botDebounceTimerRef.current = window.setTimeout(() => {
-            void runRequest(true);
+            void runRequest(true, rateLimitRetriesLeft);
           }, 550);
           return;
         }
@@ -1130,7 +1101,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               sessionId: botSessionId,
               sessionState: activeRoomRef.current?.botSessionState,
               userLang: langRef.current,
-              history: messagesRef.current.slice(-18).map((m) => ({
+              history: messagesRef.current.slice(-8).map((m) => ({
                 sender: m.sender,
                 text: m.text,
                 kind: m.kind,
@@ -1143,14 +1114,26 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           window.clearTimeout(typingHintTimer);
 
           if (!res.ok) {
-            setPartnerTyping(false);
             if (res.status === 429) {
+              if (rateLimitRetriesLeft > 0) {
+                setPartnerTyping(true);
+                setBlockedReason(null);
+                botDebounceTimerRef.current = window.setTimeout(() => {
+                  botDebounceTimerRef.current = null;
+                  void runRequest(true, rateLimitRetriesLeft - 1);
+                }, 2000);
+                return;
+              }
+              setPartnerTyping(false);
               setBlockedReason(
                 langRef.current === 'en'
-                  ? 'API rate limit / quota reached (429). Please check your API key in Settings > Secrets.'
-                  : 'Kuota / batas permintaan API AI tercapai (429). Silakan cek API key Anda di Settings > Secrets.',
+                  ? 'Your partner is taking a moment to think, try sending a message again...'
+                  : 'Lawan bicara sedang berpikir sebentar...',
               );
+              resetBotInactivityTimer(roomId);
+              return;
             }
+            setPartnerTyping(false);
             resetBotInactivityTimer(roomId);
             return;
           }
@@ -1171,6 +1154,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             return;
           }
 
+          setBlockedReason(null);
           if (data.sessionState !== undefined && activeRoomRef.current) {
             activeRoomRef.current.botSessionState = data.sessionState;
           }

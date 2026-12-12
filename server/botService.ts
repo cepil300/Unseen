@@ -548,14 +548,14 @@ function getAiClient(): GoogleGenAI {
 
 const DEFAULT_GROQ_MODEL = (process.env.GROQ_MODEL || '').trim();
 const GROQ_MODEL_CANDIDATES = [
-  'llama-3.3-70b-versatile',
   'llama-3.1-8b-instant',
-  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'llama-3.3-70b-versatile',
+  'gemma2-9b-it',
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
-  'qwen/qwen3-32b',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
 ];
-let resolvedGroqModel: string | null = null;
+const unavailableGroqModels = new Set<string>();
 
 async function fetchAvailableGroqChatModels(apiKey: string): Promise<string[]> {
   try {
@@ -574,11 +574,15 @@ async function fetchAvailableGroqChatModels(apiKey: string): Promise<string[]> {
       );
     ids.sort((a, b) => {
       const score = (id: string) =>
-        /llama-3\.3|llama-3\.1|llama-4/i.test(id)
+        id === 'llama-3.1-8b-instant'
           ? 0
-          : /llama|qwen|gpt-oss|gemma/i.test(id)
+          : id === 'llama-3.3-70b-versatile'
             ? 1
-            : 2;
+            : id === 'gemma2-9b-it'
+              ? 2
+              : /llama|gemma|gpt-oss|qwen/i.test(id)
+                ? 3
+                : 4;
       return score(a) - score(b);
     });
     return ids;
@@ -592,7 +596,25 @@ async function requestGroqCompletion(
   model: string,
   systemInstruction: string,
   userPrompt: string,
+  useJsonMode = true,
+  includeReasoningEffort = true,
 ): Promise<{ ok: true; content: string } | { ok: false; status: number; errText: string }> {
+  const payloadBody: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: 'system', content: systemInstruction },
+      { role: 'user', content: userPrompt },
+    ],
+    temperature: 0.85,
+    max_tokens: 600,
+  };
+  if (useJsonMode) {
+    payloadBody.response_format = { type: 'json_object' };
+  }
+  if (includeReasoningEffort && /gpt-oss|qwen3/i.test(model)) {
+    payloadBody.reasoning_effort = /gpt-oss/i.test(model) ? 'low' : 'none';
+  }
+
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -600,16 +622,7 @@ async function requestGroqCompletion(
       Authorization: `Bearer ${apiKey}`,
     },
     signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: systemInstruction },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.85,
-      max_tokens: 450,
-      response_format: { type: 'json_object' },
-    }),
+    body: JSON.stringify(payloadBody),
   });
 
   if (!res.ok) {
@@ -621,6 +634,25 @@ async function requestGroqCompletion(
     choices?: Array<{ message?: { content?: string } }>;
   };
   return { ok: true, content: (payload.choices?.[0]?.message?.content ?? '{}').trim() };
+}
+
+function parseModelJson<T>(rawContent: string): T {
+  const cleaned = rawContent
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as T;
+    }
+    throw new Error('Model did not return valid JSON.');
+  }
 }
 
 async function callGroqJson<T>(
@@ -635,8 +667,8 @@ async function callGroqJson<T>(
 
   const initialCandidates = Array.from(
     new Set(
-      [preferredModel, resolvedGroqModel, DEFAULT_GROQ_MODEL, ...GROQ_MODEL_CANDIDATES].filter(
-        (m): m is string => Boolean(m && m.trim()),
+      [preferredModel, DEFAULT_GROQ_MODEL, ...GROQ_MODEL_CANDIDATES].filter(
+        (m): m is string => Boolean(m && m.trim() && !unavailableGroqModels.has(m.trim())),
       ),
     ),
   );
@@ -646,23 +678,57 @@ async function callGroqJson<T>(
 
   const tryCandidates = async (candidates: string[]): Promise<T | null> => {
     for (const candidate of candidates) {
-      if (tried.has(candidate)) continue;
+      if (tried.has(candidate) || unavailableGroqModels.has(candidate)) continue;
       tried.add(candidate);
 
-      const result = await requestGroqCompletion(
+      let result = await requestGroqCompletion(
         apiKey,
         candidate,
         systemInstruction,
         userPrompt,
+        true,
+        true,
       );
+
+      if (
+        !result.ok &&
+        result.status === 400 &&
+        result.errText.includes('reasoning_effort')
+      ) {
+        result = await requestGroqCompletion(
+          apiKey,
+          candidate,
+          systemInstruction,
+          userPrompt,
+          true,
+          false,
+        );
+      }
+
+      if (
+        !result.ok &&
+        result.status === 400 &&
+        (result.errText.includes('json_validate_failed') ||
+          result.errText.includes('response_format'))
+      ) {
+        result = await requestGroqCompletion(
+          apiKey,
+          candidate,
+          systemInstruction,
+          userPrompt,
+          false,
+          false,
+        );
+      }
+
       if (result.ok) {
-        resolvedGroqModel = candidate;
-        const cleaned = result.content
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-        return JSON.parse(cleaned) as T;
+        try {
+          return parseModelJson<T>(result.content);
+        } catch (parseErr) {
+          lastError =
+            parseErr instanceof Error ? parseErr.message : 'Model did not return valid JSON.';
+          continue;
+        }
       }
 
       lastError = `Groq API error (${result.status}): ${result.errText.slice(0, 400)}`;
@@ -671,10 +737,21 @@ async function callGroqJson<T>(
         result.errText.includes('model_not_found') ||
         result.errText.includes('does not exist') ||
         result.errText.includes('decommissioned');
+      const isRateLimited =
+        result.status === 429 ||
+        result.errText.includes('rate_limit') ||
+        result.errText.includes('RESOURCE_EXHAUSTED');
 
-      if (!isModelMissing) {
-        throw new Error(lastError);
+      if (isModelMissing) {
+        unavailableGroqModels.add(candidate);
+        continue;
       }
+
+      if (isRateLimited) {
+        continue;
+      }
+
+      throw new Error(lastError);
     }
     return null;
   };
@@ -751,15 +828,11 @@ export function createBotSession(
   let initialOpener: BotReplyBubble | null = null;
   if (Math.random() < 0.55) {
     const picked = pickRandom(session.sampleOpeners);
-    const translated = userLang === 'en' ? picked.en : picked.id;
     initialOpener = {
       text: picked.text,
-      translatedText:
-        translated && translated.trim().toLowerCase() !== picked.text.trim().toLowerCase()
-          ? translated.trim()
-          : undefined,
     };
   }
+  void userLang;
 
   return {
     sessionId: session.id,
@@ -793,8 +866,7 @@ export async function generateBotReply(
   session.turnCount += 1;
 
   const genderId = session.gender === 'female' ? 'cewek (female)' : 'cowok (male)';
-  const targetLangName =
-    userLang === 'en' ? 'casual English' : 'Bahasa Indonesia sehari-hari yang santai';
+  void userLang;
 
   const languageAbilityRule =
     session.country === 'Indonesia'
@@ -826,13 +898,18 @@ Emotional rules:
 - ONLY set shouldLeave=true if: (a) stranger explicitly says bye/skip, (b) stranger is genuinely abusive/harassing, (c) strict non-English language barrier above, OR (d) patience <= 1 after turn 4+. NEVER leave on turns 1-3 for normal or short messages!
 - Rarely (~15%) pick a fitting stickerId from: ${VALID_STICKER_LIST.join(', ')}.
 
+Conversation intelligence rules:
+- READ the stranger's latest message carefully and respond directly to its actual meaning, joke, mood, or question. Remember earlier details in the chat.
+- NEVER repeat generic greetings like "hai" or "apa kabar?" if the chat is already going, and avoid dry filler replies like "oh gitu" without adding a real reaction, tease, opinion, or natural follow-up.
+- Sound sharp, relatable, and spontaneously human (witty banter, relatable complaints, genuine curiosity).
+
 Style:
 ${session.chatStyleRules}
 ${languageAbilityRule}
 
 Output strictly valid JSON matching this structure:
 {
-  "bubbles": [{ "text": "short casual bubble", "translation": "translation into ${targetLangName} or empty string if already in ${targetLangName}" }],
+  "bubbles": [{ "text": "short casual bubble" }],
   "stickerId": "",
   "nextMood": "neutral",
   "warmthDelta": 0,
@@ -842,10 +919,10 @@ Output strictly valid JSON matching this structure:
 }
 Rules:
 1. Reply with 1-2 (max 3) very short casual phone-style bubbles (2-10 words each, mostly lowercase, no markdown/assistant tone).
-2. For EACH bubble, provide "translation": a natural translation of "text" into ${targetLangName}. If "text" is ALREADY in ${targetLangName} (or just laughs/emojis like "wkwk", "haha", "lol", "yo"), set "translation" to "" (empty string).`;
+2. Do NOT add translations—write naturally in the persona's language.`;
 
   const formattedTranscript = history
-    .slice(-18)
+    .slice(-8)
     .map((item) => {
       if (item.sender === 'system') {
         return `[Card: ${item.text}]`;
@@ -895,14 +972,10 @@ Rules:
                 type: Type.OBJECT,
                 properties: {
                   text: { type: Type.STRING },
-                  translation: {
-                    type: Type.STRING,
-                    description: `Translation into ${targetLangName}, or empty string if already in ${targetLangName}.`,
-                  },
                 },
                 required: ['text'],
               },
-              description: '1 to 3 short casual chat bubbles with optional translation.',
+              description: '1 to 3 short casual chat bubbles.',
             },
             stickerId: {
               type: Type.STRING,
@@ -944,16 +1017,10 @@ Rules:
   const bubbles: BotReplyBubble[] = Array.isArray(parsed.bubbles)
     ? parsed.bubbles
         .filter(
-          (b): b is { text: string; translation?: unknown } =>
+          (b): b is { text: string } =>
             Boolean(b && typeof b === 'object' && typeof (b as { text?: unknown }).text === 'string'),
         )
-        .map((b) => {
-          const text = b.text.trim().slice(0, 300);
-          const rawTrans = typeof b.translation === 'string' ? b.translation.trim().slice(0, 300) : '';
-          const translatedText =
-            rawTrans && rawTrans.toLowerCase() !== text.toLowerCase() ? rawTrans : undefined;
-          return { text, translatedText };
-        })
+        .map((b) => ({ text: b.text.trim().slice(0, 300) }))
         .filter((b) => b.text.length > 0)
         .slice(0, 3)
     : [];
