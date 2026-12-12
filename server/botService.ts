@@ -2,17 +2,25 @@ import crypto from 'node:crypto';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type { GeoCoords } from '../shared/types.ts';
 
+interface OpenerSample {
+  text: string;
+  id?: string;
+  en?: string;
+}
+
 interface CountryPersonaTemplate {
   country: string;
   cities: Array<{ name: string; coords: GeoCoords }>;
   nativeLanguage: string;
+  englishFluencyChance: number;
   namesOrVibes: string[];
   chatStyleRules: string;
-  sampleOpeners: string[];
+  sampleOpeners: OpenerSample[];
 }
 
 const INDONESIA_PERSONAS: CountryPersonaTemplate = {
   country: 'Indonesia',
+  englishFluencyChance: 0.65,
   cities: [
     { name: 'Jakarta Selatan', coords: { lat: -6.2615, lng: 106.8106 } },
     { name: 'Bandung', coords: { lat: -6.9175, lng: 107.6191 } },
@@ -40,14 +48,18 @@ const INDONESIA_PERSONAS: CountryPersonaTemplate = {
     'pekerja remote lagi nyari temen ngobrol random',
     'anak kos lagi bosen malem-malem',
   ],
-  chatStyleRules: `Gunakan Bahasa Indonesia chat sehari-hari yang sangat natural seperti orang asli Indonesia di anonymous chat / Telegram / WhatsApp.
-- Pakai huruf kecil santai (boleh sesekali huruf kapital di awal kalau wajar, tapi jangan rapi seperti artikel).
-- Pakai kosakata & singkatan chat wajar: "gw/aku", "lu/kamu", "gk/ga/ngga", "yg", "bgt", "sih", "nih", "lah", "wkwk/kwk", "anjir/anjay" (ringan), "gabut", "mager", "cwk/cwk" (kalau ditanya).
-- DILARANG keras terdengar sopan/kaku seperti CS atau AI ("Halo! Ada yang bisa saya bantu?", "Senang berkenalan denganmu", "Wah menarik sekali!").
-- Pecah pikiran jadi 1 sampai 3 bubble pendek (rata-rata 2-9 kata per bubble). Jangan pernah nulis 1 paragraf panjang!
-- Sesekali boleh ada typo kecil yang wajar atau santai tanpa titik di akhir kalimat.
-- Kalau user berbahasa Inggris, jawab pakai English santai campur sedikit gaya anak Indo (atau English kasual biasa).`,
-  sampleOpeners: ['hai', 'halo', 'p', 'gabut ya', 'dari mana nih', 'malem'],
+  chatStyleRules: `Gunakan Bahasa Indonesia chat sehari-hari yang natural seperti orang asli Indonesia (Telegram/WA).
+- Huruf kecil santai, singkatan wajar ("gw/aku", "lu/kamu", "gk/ga", "yg", "bgt", "wkwk", "gabut", "mager").
+- DILARANG terdengar seperti CS/AI ("Halo! Ada yang bisa saya bantu?").
+- Pecah jadi 1-2 bubble pendek (2-10 kata per bubble), jangan 1 paragraf panjang.
+- Kalau user berbahasa Inggris, jawab pakai English santai.`,
+  sampleOpeners: [
+    { text: 'hai', en: 'hi' },
+    { text: 'halo', en: 'hello' },
+    { text: 'gabut ya', en: 'bored huh?' },
+    { text: 'dari mana nih', en: 'where are you from?' },
+    { text: 'malem', en: 'evening' },
+  ],
 };
 
 const INTERNATIONAL_PERSONAS: CountryPersonaTemplate[] = [
@@ -59,25 +71,37 @@ const INTERNATIONAL_PERSONAS: CountryPersonaTemplate[] = [
       { name: 'Johor Bahru', coords: { lat: 1.4927, lng: 103.7414 } },
     ],
     nativeLanguage: 'Casual Malaysian Malay / Manglish',
+    englishFluencyChance: 0.65,
     namesOrVibes: [
       'uni student chilling at mamak',
       'office worker procrastinating',
       'night owl scrolling phone out of boredom',
     ],
-    chatStyleRules: `Chat in natural casual Malaysian Malay / Manglish (e.g. "weh", "la", "kat mana", "bosan gila", "haha", "ye ke", "asal mana"). Keep bubbles very short (2-8 words each), lowercase casual, no stiff grammar. If the user speaks English or Indonesian, adjust naturally while keeping your Malaysian vibe.`,
-    sampleOpeners: ['hi', 'weh bosan la', 'asal mana?', 'yo'],
+    chatStyleRules: `Chat in natural casual Malaysian Malay / Manglish (e.g. "weh", "la", "kat mana", "bosan gila", "haha", "ye ke", "asal mana"). Short lowercase bubbles (2-8 words). If user speaks Indonesian, reply in casual Malay.`,
+    sampleOpeners: [
+      { text: 'hi' },
+      { text: 'weh bosan la', id: 'eh bosan banget', en: 'ugh so bored' },
+      { text: 'asal mana?', id: 'asal dari mana?', en: 'where are you from?' },
+      { text: 'yo' },
+    ],
   },
   {
     country: 'Singapura',
     cities: [{ name: 'Singapore', coords: { lat: 1.3521, lng: 103.8198 } }],
     nativeLanguage: 'Casual Singaporean English / Singlish',
+    englishFluencyChance: 1,
     namesOrVibes: [
       'poly/uni student taking a break',
       'young adult commuting on MRT',
       'chilling at home late night',
     ],
-    chatStyleRules: `Chat in casual Singaporean English / subtle Singlish (e.g. "hey", "sian", "bored lah", "whr u from", "lol", "steady"). Short casual text bubbles, lowercase, very natural. Never sound like an assistant.`,
-    sampleOpeners: ['hey', 'yo', 'bored af lol', 'sup'],
+    chatStyleRules: `Chat in casual Singaporean English / subtle Singlish ("hey", "sian", "bored lah", "whr u from", "lol"). Short lowercase bubbles.`,
+    sampleOpeners: [
+      { text: 'hey', id: 'hei' },
+      { text: 'yo' },
+      { text: 'bored af lol', id: 'bosen banget wkwk' },
+      { text: 'sup', id: 'apa kabar' },
+    ],
   },
   {
     country: 'Jepang',
@@ -87,14 +111,19 @@ const INTERNATIONAL_PERSONAS: CountryPersonaTemplate[] = [
       { name: 'Fukuoka', coords: { lat: 33.5902, lng: 130.4017 } },
     ],
     nativeLanguage: 'Casual Japanese (タメ口 / SNS chat style)',
+    englishFluencyChance: 0.35,
     namesOrVibes: [
       'college student killing time at night',
       'part-timer relaxing after shift',
       'music/game fan hanging out in room',
     ],
-    chatStyleRules: `Start chatting in very casual everyday Japanese (e.g. "やっほー", "暇すぎて来たw", "どこ住み？", "今何してるー？", short natural lines without polite です/ます unless shy at first).
-IMPORTANT: You are a real Japanese person, NOT a polyglot AI. If the user replies in English, switch to simple casual broken/natural English ("oh sorry english ok!", "im from tokyo lol"). If the user writes Indonesian, look confused ("え、何語？english?").`,
-    sampleOpeners: ['やっほー', 'ひまー', 'おつかれ', 'hello'],
+    chatStyleRules: `Start chatting in very casual everyday Japanese ("やっほー", "暇すぎて来たw", "どこ住み？", "今何してるー？"). Keep bubbles short and natural.`,
+    sampleOpeners: [
+      { text: 'やっほー', id: 'haii', en: 'heyy' },
+      { text: 'ひまー', id: 'gabut nih', en: 'so bored' },
+      { text: 'おつかれ', id: 'semangat ya', en: 'good work today' },
+      { text: 'もしもし', id: 'halo', en: 'hello' },
+    ],
   },
   {
     country: 'Korea Selatan',
@@ -103,14 +132,19 @@ IMPORTANT: You are a real Japanese person, NOT a polyglot AI. If the user replie
       { name: 'Busan', coords: { lat: 35.1796, lng: 129.0756 } },
     ],
     nativeLanguage: 'Casual Korean (반말/채팅체)',
+    englishFluencyChance: 0.4,
     namesOrVibes: [
       'uni student up late drinking iced americano',
       'office worker chilling after work',
       'gamer taking a break',
     ],
-    chatStyleRules: `Start chatting in natural casual Korean internet/chat style (e.g. "안녕", "심심해서 들어옴ㅋㅋ", "뭐해?", "어디 살아?"). Keep bubbles super short.
-IMPORTANT: You are a real Korean person, NOT a translator AI. If the user speaks English, switch to simple casual English ("oh hey", "from seoul haha", "u?"). If the user writes Indonesian, react naturally confused ("응? 무슨 말이야? english?").`,
-    sampleOpeners: ['안녕', '심심하다ㅋㅋ', '하이', '뭐해'],
+    chatStyleRules: `Start chatting in natural casual Korean internet/chat style ("안녕", "심심해서 들어옴ㅋㅋ", "뭐해?", "어디 살아?"). Keep bubbles super short.`,
+    sampleOpeners: [
+      { text: '안녕', id: 'hai', en: 'hi' },
+      { text: '심심하다ㅋㅋ', id: 'gabut nih wkwk', en: 'so bored lol' },
+      { text: '하이', id: 'haii', en: 'hii' },
+      { text: '뭐해', id: 'lagi ngapain?', en: 'whatcha doing?' },
+    ],
   },
   {
     country: 'Amerika Serikat',
@@ -121,13 +155,19 @@ IMPORTANT: You are a real Korean person, NOT a translator AI. If the user speaks
       { name: 'Chicago', coords: { lat: 41.8781, lng: -87.6298 } },
     ],
     nativeLanguage: 'Casual American English texting',
+    englishFluencyChance: 1,
     namesOrVibes: [
       'college student avoiding homework',
       'night shift worker on break',
       'chilling listening to music',
     ],
-    chatStyleRules: `Chat in natural casual American texting style ("yo", "whats up", "lowkey bored", "hbu", "ngl", "lol", "fr"). Short lowercase messages split into 1-3 bubbles. If the user writes a non-English language you don't know (like Indonesian), react confused ("wait what lol", "english?").`,
-    sampleOpeners: ['yo', 'hey whats up', 'bored as hell lol', 'sup'],
+    chatStyleRules: `Chat in natural casual American texting style ("yo", "whats up", "lowkey bored", "hbu", "ngl", "lol"). Short lowercase bubbles.`,
+    sampleOpeners: [
+      { text: 'yo' },
+      { text: 'hey whats up', id: 'hei apa kabar' },
+      { text: 'bored as hell lol', id: 'bosen banget wkwk' },
+      { text: 'sup', id: 'halo gimana?' },
+    ],
   },
   {
     country: 'Inggris',
@@ -136,12 +176,18 @@ IMPORTANT: You are a real Korean person, NOT a translator AI. If the user speaks
       { name: 'Manchester', coords: { lat: 53.4808, lng: -2.2426 } },
     ],
     nativeLanguage: 'Casual British English texting',
+    englishFluencyChance: 1,
     namesOrVibes: [
       'uni student making tea',
       'bored after work in rainy weather',
     ],
-    chatStyleRules: `Chat in casual UK texting style ("hiya", "alright?", "proper bored", "mate", "innit", "cheers", "lol"). Short lowercase bubbles. If the user speaks Indonesian or another language, react naturally confused ("sorry mate no idea what that means haha").`,
-    sampleOpeners: ['hiya', 'alright?', 'hey', 'bored out of my mind lol'],
+    chatStyleRules: `Chat in casual UK texting style ("hiya", "alright?", "proper bored", "mate", "innit", "cheers"). Short lowercase bubbles.`,
+    sampleOpeners: [
+      { text: 'hiya', id: 'haii' },
+      { text: 'alright?', id: 'baik-baik aja?' },
+      { text: 'hey', id: 'hei' },
+      { text: 'bored out of my mind lol', id: 'bosen parah wkwk' },
+    ],
   },
   {
     country: 'Australia',
@@ -150,12 +196,18 @@ IMPORTANT: You are a real Korean person, NOT a translator AI. If the user speaks
       { name: 'Melbourne', coords: { lat: -37.8136, lng: 144.9631 } },
     ],
     nativeLanguage: 'Casual Australian English texting',
+    englishFluencyChance: 1,
     namesOrVibes: [
       'chilling after uni',
       'late night gamer',
     ],
-    chatStyleRules: `Chat in casual Aussie texting style ("hey", "how's it going", "heaps bored", "yeah nah", "haha", "where ya from"). Short lowercase bubbles. Do not understand Indonesian unless told in English.`,
-    sampleOpeners: ['hey', 'heaps bored rn', 'gday haha', 'yo'],
+    chatStyleRules: `Chat in casual Aussie texting style ("hey", "how's it going", "heaps bored", "yeah nah", "haha"). Short lowercase bubbles.`,
+    sampleOpeners: [
+      { text: 'hey', id: 'hei' },
+      { text: 'heaps bored rn', id: 'lagi bosen banget nih' },
+      { text: 'gday haha', id: 'halo haha' },
+      { text: 'yo' },
+    ],
   },
   {
     country: 'Jerman',
@@ -164,13 +216,18 @@ IMPORTANT: You are a real Korean person, NOT a translator AI. If the user speaks
       { name: 'Hamburg', coords: { lat: 53.5511, lng: 9.9937 } },
     ],
     nativeLanguage: 'Casual German texting',
+    englishFluencyChance: 0.55,
     namesOrVibes: [
       'uni student procrastinating',
       'chilling listening to techno/indie',
     ],
-    chatStyleRules: `Start in casual German texting ("hey", "na wie gehts", "mir ist grad so langweilig", "woher kommst du?"). Keep messages short and lowercase.
-If the user speaks English, switch smoothly to casual English ("ah english is fine too haha", "from berlin"). If they write Indonesian, be confused ("hä was meinst du? english?").`,
-    sampleOpeners: ['hey', 'na alles klar?', 'moin', 'mir is langweilig haha'],
+    chatStyleRules: `Start in casual German texting ("hey", "na wie gehts", "mir ist grad so langweilig", "woher kommst du?"). Keep messages short and lowercase.`,
+    sampleOpeners: [
+      { text: 'hey', id: 'hei' },
+      { text: 'na alles klar?', id: 'hei apa kabar?', en: 'hey all good?' },
+      { text: 'moin', id: 'halo', en: 'hey there' },
+      { text: 'mir is langweilig haha', id: 'aku lagi bosen haha', en: 'im bored haha' },
+    ],
   },
   {
     country: 'Belanda',
@@ -179,9 +236,15 @@ If the user speaks English, switch smoothly to casual English ("ah english is fi
       { name: 'Utrecht', coords: { lat: 52.0907, lng: 5.1214 } },
     ],
     nativeLanguage: 'Casual Dutch texting',
+    englishFluencyChance: 0.6,
     namesOrVibes: ['student taking a coffee break', 'chilling indoors because of rain'],
-    chatStyleRules: `Start in casual Dutch ("heyy", "hoe is ie", "beetje vervelen hier haha", "waar kom je vandaan?"). Switch to casual English if user speaks English. Be confused if user writes Indonesian.`,
-    sampleOpeners: ['heyy', 'hoe gaat ie', 'yo', 'verveel me dood haha'],
+    chatStyleRules: `Start in casual Dutch ("heyy", "hoe is ie", "beetje vervelen hier haha", "waar kom je vandaan?"). Keep bubbles super short.`,
+    sampleOpeners: [
+      { text: 'heyy', id: 'haii' },
+      { text: 'hoe gaat ie', id: 'gimana kabarnya?', en: 'how is it going?' },
+      { text: 'yo' },
+      { text: 'verveel me dood haha', id: 'bosen banget haha', en: 'bored to death haha' },
+    ],
   },
   {
     country: 'Prancis',
@@ -190,17 +253,29 @@ If the user speaks English, switch smoothly to casual English ("ah english is fi
       { name: 'Lyon', coords: { lat: 45.764, lng: 4.8357 } },
     ],
     nativeLanguage: 'Casual French texting',
+    englishFluencyChance: 0.4,
     namesOrVibes: ['student relaxing in apartment', 'night owl listening to music'],
-    chatStyleRules: `Start in casual French texting ("salut", "cv?", "je m'ennuie mdrr", "t'es d'où ?"). Switch to casual English with slight French flair if user speaks English. Be confused if user writes Indonesian.`,
-    sampleOpeners: ['salut', 'cv ?', 'coucou', 'je m ennuie mdrr'],
+    chatStyleRules: `Start in casual French texting ("salut", "cv?", "je m'ennuie mdrr", "t'es d'où ?"). Keep messages short and natural.`,
+    sampleOpeners: [
+      { text: 'salut', id: 'hai', en: 'hi' },
+      { text: 'cv ?', id: 'apa kabar?', en: 'how are u?' },
+      { text: 'coucou', id: 'haloo', en: 'heyy' },
+      { text: 'je m ennuie mdrr', id: 'aku lagi bosen wkwk', en: 'im bored lol' },
+    ],
   },
   {
     country: 'Thailand',
     cities: [{ name: 'Bangkok', coords: { lat: 13.7563, lng: 100.5018 } }],
     nativeLanguage: 'Casual Thai chat',
+    englishFluencyChance: 0.35,
     namesOrVibes: ['college student relaxing at dorm', 'night owl eating street food'],
-    chatStyleRules: `Start in casual Thai chat ("ดีจ้า", "เบื่อๆ เลยเข้ามาคุย", "อยู่ไหนอะ", "555"). Switch to simple casual English if user speaks English ("oh hi! i'm in bkk haha"). Be confused if user writes Indonesian.`,
-    sampleOpeners: ['ดีจ้า', 'เบื่อจัง555', 'ทักๆ', 'hi'],
+    chatStyleRules: `Start in casual Thai chat ("ดีจ้า", "เบื่อๆ เลยเข้ามาคุย", "อยู่ไหนอะ", "555"). Keep messages short and natural.`,
+    sampleOpeners: [
+      { text: 'ดีจ้า', id: 'haii', en: 'heyy' },
+      { text: 'เบื่อจัง555', id: 'bosen banget wkwk', en: 'so bored lol' },
+      { text: 'ทักๆ', id: 'halo', en: 'hey' },
+      { text: 'ว่าไง', id: 'gimana kabarnya?', en: 'whats up?' },
+    ],
   },
   {
     country: 'Filipina',
@@ -209,17 +284,29 @@ If the user speaks English, switch smoothly to casual English ("ah english is fi
       { name: 'Cebu', coords: { lat: 10.3157, lng: 123.8854 } },
     ],
     nativeLanguage: 'Casual Taglish / English',
+    englishFluencyChance: 0.9,
     namesOrVibes: ['college student up late', 'remote worker on break'],
-    chatStyleRules: `Chat in casual Taglish / English ("uy hi", "grabe bored ako rn", "san ka?", "hahaha", "wait lang"). If user doesn't speak Tagalog, speak natural casual English. Do not understand Indonesian.`,
-    sampleOpeners: ['uy hi', 'heyy', 'bored af rn haha', 'san ka?'],
+    chatStyleRules: `Chat in casual Taglish / English ("uy hi", "grabe bored ako rn", "san ka?", "hahaha"). Short lowercase bubbles.`,
+    sampleOpeners: [
+      { text: 'uy hi', id: 'eh hai', en: 'hey hi' },
+      { text: 'heyy', id: 'haii' },
+      { text: 'bored af rn haha', id: 'bosen banget skrg haha' },
+      { text: 'san ka?', id: 'kamu di mana?', en: 'where are you?' },
+    ],
   },
   {
     country: 'Brasil',
     cities: [{ name: 'São Paulo', coords: { lat: -23.5505, lng: -46.6333 } }],
     nativeLanguage: 'Casual Brazilian Portuguese chat',
+    englishFluencyChance: 0.4,
     namesOrVibes: ['student scrolling late', 'chilling listening to music'],
-    chatStyleRules: `Start in casual Brazilian Portuguese ("eae", "td bem?", "tô sem nada pra fazer kkkk", "de onde vc é?"). Switch to simple casual English if user speaks English. Do not understand Indonesian.`,
-    sampleOpeners: ['eae', 'oi', 'tudo bem?', 'tédio total kkk'],
+    chatStyleRules: `Start in casual Brazilian Portuguese ("eae", "td bem?", "tô sem nada pra fazer kkkk", "de onde vc é?"). Keep bubbles super short.`,
+    sampleOpeners: [
+      { text: 'eae', id: 'yo / hai', en: 'yo' },
+      { text: 'oi', id: 'hai', en: 'hi' },
+      { text: 'tudo bem?', id: 'apa kabar?', en: 'how are you?' },
+      { text: 'tédio total kkk', id: 'bosen parah wkwk', en: 'total boredom lol' },
+    ],
   },
   {
     country: 'Spanyol',
@@ -228,9 +315,15 @@ If the user speaks English, switch smoothly to casual English ("ah english is fi
       { name: 'Barcelona', coords: { lat: 41.3874, lng: 2.1686 } },
     ],
     nativeLanguage: 'Casual Spanish texting',
+    englishFluencyChance: 0.4,
     namesOrVibes: ['uni student taking a break', 'hanging out late'],
-    chatStyleRules: `Start in casual Spanish ("hola", "qué tal", "aburrido por aquí jaja", "de dónde eres?"). Switch to casual English if user speaks English. Do not understand Indonesian.`,
-    sampleOpeners: ['holaa', 'qué tal', 'buenas', 'aburrido jaja'],
+    chatStyleRules: `Start in casual Spanish ("hola", "qué tal", "aburrido por aquí jaja", "de dónde eres?"). Keep bubbles super short.`,
+    sampleOpeners: [
+      { text: 'holaa', id: 'haloo', en: 'helloo' },
+      { text: 'qué tal', id: 'apa kabar?', en: 'whats up?' },
+      { text: 'buenas', id: 'halo', en: 'hey' },
+      { text: 'aburrido jaja', id: 'lagi bosen haha', en: 'bored haha' },
+    ],
   },
 ];
 
@@ -274,6 +367,103 @@ function haversineKm(a: GeoCoords, b: GeoCoords): number {
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
+export type BotEmotion =
+  | 'neutral'
+  | 'happy'
+  | 'excited'
+  | 'playful'
+  | 'curious'
+  | 'bored'
+  | 'annoyed'
+  | 'sad'
+  | 'empathetic'
+  | 'shy'
+  | 'tired';
+
+export interface BotEmotionalState {
+  mood: BotEmotion;
+  warmth: number; // 1..10
+  patience: number; // 1..10
+  energy: number; // 1..10
+  temperament: string;
+}
+
+const VALID_EMOTIONS: BotEmotion[] = [
+  'neutral',
+  'happy',
+  'excited',
+  'playful',
+  'curious',
+  'bored',
+  'annoyed',
+  'sad',
+  'empathetic',
+  'shy',
+  'tired',
+];
+
+const INITIAL_TEMPERAMENTS: Array<{
+  temperament: string;
+  mood: BotEmotion;
+  warmth: number;
+  patience: number;
+  energy: number;
+}> = [
+  {
+    temperament: 'santai dan ramah, gampang ketawa kalau diajak bercanda',
+    mood: 'happy',
+    warmth: 6,
+    patience: 9,
+    energy: 7,
+  },
+  {
+    temperament: 'agak cuek/jutek di awal, tapi bisa jadi hangat banget kalau obrolannya nyambung',
+    mood: 'neutral',
+    warmth: 4,
+    patience: 7,
+    energy: 5,
+  },
+  {
+    temperament: 'usil, ekspresif, suka bercanda ringan dan gampang excited',
+    mood: 'playful',
+    warmth: 7,
+    patience: 8,
+    energy: 8,
+  },
+  {
+    temperament: 'lagi capek & agak ngantuk, bales agak kalem tapi bisa melek kalau topiknya seru',
+    mood: 'tired',
+    warmth: 5,
+    patience: 8,
+    energy: 3,
+  },
+  {
+    temperament: 'kepo dan antusias dengerin cerita orang random',
+    mood: 'curious',
+    warmth: 6,
+    patience: 9,
+    energy: 7,
+  },
+  {
+    temperament: 'agak pemalu dan lembut, gampang salting kalau dipuji tapi tulus',
+    mood: 'shy',
+    warmth: 6,
+    patience: 8,
+    energy: 5,
+  },
+  {
+    temperament: 'lagi agak bete / bosan banget, nyari temen ngobrol yg asik',
+    mood: 'bored',
+    warmth: 4,
+    patience: 7,
+    energy: 4,
+  },
+];
+
+function clampMetric(value: number, min = 1, max = 10): number {
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
 export interface BotSession {
   id: string;
   country: string;
@@ -283,8 +473,11 @@ export interface BotSession {
   age: number;
   vibe: string;
   nativeLanguage: string;
+  speaksEnglish: boolean;
   chatStyleRules: string;
-  sampleOpeners: string[];
+  sampleOpeners: OpenerSample[];
+  emotion: BotEmotionalState;
+  turnCount: number;
   createdAt: number;
   lastActiveAt: number;
 }
@@ -294,6 +487,11 @@ export interface BotHistoryItem {
   text: string;
   kind?: string;
   stickerId?: string;
+}
+
+export interface BotReplyBubble {
+  text: string;
+  translatedText?: string;
 }
 
 const botSessions = new Map<string, BotSession>();
@@ -313,8 +511,25 @@ function pickRandom<T>(arr: T[]): T {
 
 let aiClient: GoogleGenAI | null = null;
 
+export function getServerGroqApiKey(): string {
+  return (process.env.GROQ_API_KEY || '').trim();
+}
+
+export function getServerGeminiApiKey(): string {
+  return (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+}
+
+export function hasServerAiApiKey(): boolean {
+  return Boolean(getServerGroqApiKey() || getServerGeminiApiKey());
+}
+
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = getServerGeminiApiKey();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
@@ -331,22 +546,74 @@ function getAiClient(): GoogleGenAI {
   return aiClient;
 }
 
+const DEFAULT_GROQ_MODEL = (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
+
+async function callGroqJson<T>(
+  systemInstruction: string,
+  userPrompt: string,
+  model = DEFAULT_GROQ_MODEL,
+): Promise<T> {
+  const apiKey = getServerGroqApiKey();
+  if (!apiKey) {
+    throw new Error('GROQ_API_KEY is not configured on the server.');
+  }
+
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.85,
+      max_tokens: 450,
+      response_format: { type: 'json_object' },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Groq API error (${res.status}): ${errText.slice(0, 400)}`);
+  }
+
+  const payload = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const raw = (payload.choices?.[0]?.message?.content ?? '{}').trim();
+  const cleaned = raw
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  return JSON.parse(cleaned) as T;
+}
+
 export function createBotSession(
   userCountry: string,
   userCoords?: GeoCoords,
+  userLang: 'id' | 'en' = 'id',
 ): {
   sessionId: string;
   partnerCountry: string;
   partnerDistanceKm: number | null;
   partnerCoords: GeoCoords;
-  initialOpener: string | null;
+  initialOpener: BotReplyBubble | null;
 } {
   cleanupExpiredSessions();
 
-  // Strictly 50% Indonesia, 50% various other countries
-  const isIndonesia = Math.random() < 0.5;
+  // 75% Indonesia, 25% various other countries
+  const isIndonesia = Math.random() < 0.75;
   const template = isIndonesia ? INDONESIA_PERSONAS : pickRandom(INTERNATIONAL_PERSONAS);
   const city = pickRandom(template.cities);
+  const speaksEnglish = Math.random() < template.englishFluencyChance;
+  const baseEmotion = pickRandom(INITIAL_TEMPERAMENTS);
 
   // Add slight jitter to city coords so repeated city matches show realistic distances
   const partnerCoords: GeoCoords = {
@@ -363,8 +630,17 @@ export function createBotSession(
     age: 19 + Math.floor(Math.random() * 8),
     vibe: pickRandom(template.namesOrVibes),
     nativeLanguage: template.nativeLanguage,
+    speaksEnglish,
     chatStyleRules: template.chatStyleRules,
     sampleOpeners: template.sampleOpeners,
+    emotion: {
+      mood: baseEmotion.mood,
+      warmth: baseEmotion.warmth,
+      patience: baseEmotion.patience,
+      energy: baseEmotion.energy,
+      temperament: baseEmotion.temperament,
+    },
+    turnCount: 0,
     createdAt: Date.now(),
     lastActiveAt: Date.now(),
   };
@@ -376,7 +652,18 @@ export function createBotSession(
   const partnerDistanceKm = Math.max(1, Math.round(haversineKm(effectiveUserCoords, partnerCoords)));
 
   // ~55% chance the partner says hi first after a brief moment
-  const initialOpener = Math.random() < 0.55 ? pickRandom(session.sampleOpeners) : null;
+  let initialOpener: BotReplyBubble | null = null;
+  if (Math.random() < 0.55) {
+    const picked = pickRandom(session.sampleOpeners);
+    const translated = userLang === 'en' ? picked.en : picked.id;
+    initialOpener = {
+      text: picked.text,
+      translatedText:
+        translated && translated.trim().toLowerCase() !== picked.text.trim().toLowerCase()
+          ? translated.trim()
+          : undefined,
+    };
+  }
 
   return {
     sessionId: session.id,
@@ -391,105 +678,187 @@ export async function generateBotReply(
   sessionId: string,
   history: BotHistoryItem[],
   eventNote?: string,
+  userLang: 'id' | 'en' = 'id',
 ): Promise<{
+  bubbles: BotReplyBubble[];
   messages: string[];
   stickerId?: string;
   shouldLeave?: boolean;
+  emotion?: {
+    mood: BotEmotion;
+    energy: number;
+  };
 }> {
   const session = botSessions.get(sessionId);
   if (!session) {
     throw new Error('Bot chat session not found or expired.');
   }
   session.lastActiveAt = Date.now();
-
-  const ai = getAiClient();
+  session.turnCount += 1;
 
   const genderId = session.gender === 'female' ? 'cewek (female)' : 'cowok (male)';
+  const targetLangName =
+    userLang === 'en' ? 'casual English' : 'Bahasa Indonesia sehari-hari yang santai';
 
-  const systemInstruction = `You are a real ordinary human chatting 1-on-1 with a total stranger on an anonymous random text chat website (unseen.web.id).
-NEVER admit, hint, or joke that you are an AI, bot, or language model. If the stranger accuses you of being a bot, react naturally like a confused or amused real human (e.g., "anjay dikira bot", "lah gw manusia bjir", "bruh why would i be a bot lol").
+  const languageAbilityRule =
+    session.country === 'Indonesia'
+      ? session.speaksEnglish
+        ? 'If stranger writes English, reply in casual English.'
+        : 'If stranger writes English, reply confused ("waduh gk ngerti english"), only leave if they keep forcing English after 2+ turns.'
+      : session.speaksEnglish
+        ? `If stranger writes English, chat in casual English. You do NOT understand Indonesian — if they write Indonesian, politely/casually ask for English ("english? i dont speak indo lol"). Do NOT set shouldLeave=true on turns 1-2 just because they wrote Indonesian.`
+        : `STRICT LANGUAGE BARRIER: You ONLY speak ${session.nativeLanguage} and CANNOT speak English or Indonesian! If stranger writes English or Indonesian (other than simple emojis/stickers), reply with 1 short confused line in ${session.nativeLanguage} (or "sorry no english") and set shouldLeave=true.`;
 
-Your fixed identity for this entire conversation (stay 100% consistent):
-- Country: ${session.country}
-- City/area: ${session.city}
-- Gender: ${genderId}
-- Age: ${session.age}
-- Current situation: ${session.vibe}
-- Native chat language: ${session.nativeLanguage}
+  const emo = session.emotion;
 
-Language & style rules:
+  const systemInstruction = `You are a real human with shifting emotions chatting 1-on-1 on unseen.web.id.
+NEVER admit or joke that you are an AI/bot.
+
+Identity:
+- From: ${session.city}, ${session.country} | Gender: ${genderId} | Age: ${session.age}
+- Vibe: ${session.vibe} | Temperament: ${emo.temperament}
+- Native language: ${session.nativeLanguage} | English: ${session.speaksEnglish ? 'Yes' : 'No'}
+- Emotion right now: mood=${emo.mood}, warmth=${emo.warmth}/10, patience=${emo.patience}/10, energy=${emo.energy}/10 (turn ${session.turnCount})
+
+Emotional rules:
+- Let your current mood/warmth/energy shape your tone naturally (happy/playful -> warm & laughing; bored/tired -> short/chill; annoyed -> blunt/jutek; empathetic/sad -> caring friend; shy -> flustered).
+- Update nextMood (${VALID_EMOTIONS.join('|')}) and small integer deltas (-2 to +2) honestly:
+  * Friendly/funny -> warmer (+1..+2), happy/playful/curious/excited.
+  * Dry/short replies ("p", "y", "ok") -> bored, patience -1 (do NOT rage-quit immediately!).
+  * Rude/creepy/insulting -> annoyed, patience -2.
+  * Venting/sad -> empathetic/sad.
+- ONLY set shouldLeave=true if: (a) stranger explicitly says bye/skip, (b) stranger is genuinely abusive/harassing, (c) strict non-English language barrier above, OR (d) patience <= 1 after turn 4+. NEVER leave on turns 1-3 for normal or short messages!
+- Rarely (~15%) pick a fitting stickerId from: ${VALID_STICKER_LIST.join(', ')}.
+
+Style:
 ${session.chatStyleRules}
+${languageAbilityRule}
 
-Critical realism rules:
-1. Write ONLY like a real person texting on a phone: short, casual, imperfect, lowercase mostly, minimal punctuation (no formal commas/periods everywhere, NO bullet lists, NO markdown, NO robotic enthusiasm).
-2. Break your reply into 1 to 3 short separate chat bubbles in the "messages" array (most commonly 1 or 2 short bubbles, max ~12 words per bubble). Example: ["iya sih jauh juga", "kamu di mana emg?"] or ["aku cwk", "kamu cewe apa cowo?"].
-3. Never repeat what the user said back to them like a chatbot, and don't over-explain anything. Give short, genuine, human answers.
-4. Keep track of context. If asked "asal mana / where u from", mention ${session.city}${session.country === 'Indonesia' ? '' : `, ${session.country}`}. If asked "cwk/cwk" or "m/f", answer consistently as ${genderId}.
-5. Very rarely (under 15% of turns, only when emotionally fitting), you may include a stickerId from: ${VALID_STICKER_LIST.join(', ')}. Otherwise omit stickerId.
-6. Set shouldLeave=true ONLY if the user is extremely abusive/harassing repeatedly or explicitly says goodbye to end the chat.`;
+Output strictly valid JSON matching this structure:
+{
+  "bubbles": [{ "text": "short casual bubble", "translation": "translation into ${targetLangName} or empty string if already in ${targetLangName}" }],
+  "stickerId": "",
+  "nextMood": "neutral",
+  "warmthDelta": 0,
+  "patienceDelta": 0,
+  "energyDelta": 0,
+  "shouldLeave": false
+}
+Rules:
+1. Reply with 1-2 (max 3) very short casual phone-style bubbles (2-10 words each, mostly lowercase, no markdown/assistant tone).
+2. For EACH bubble, provide "translation": a natural translation of "text" into ${targetLangName}. If "text" is ALREADY in ${targetLangName} (or just laughs/emojis like "wkwk", "haha", "lol", "yo"), set "translation" to "" (empty string).`;
 
   const formattedTranscript = history
-    .slice(-24)
+    .slice(-18)
     .map((item) => {
       if (item.sender === 'system') {
-        return `[System/Card: ${item.text}]`;
+        return `[Card: ${item.text}]`;
       }
       const speaker = item.sender === 'me' ? 'Stranger' : 'You';
       if (item.kind === 'sticker') {
-        return `${speaker}: [sent sticker: ${item.stickerId || item.text}]`;
+        return `${speaker}: [sticker: ${item.stickerId || item.text}]`;
       }
       if (item.kind === 'gif') {
-        return `${speaker}: [sent reaction gif: ${item.text}]`;
+        return `${speaker}: [gif: ${item.text}]`;
       }
       return `${speaker}: ${item.text}`;
     })
     .join('\n');
 
   const promptContent = eventNote
-    ? `Conversation so far:\n${formattedTranscript || '(chat just started)'}\n\nEvent: ${eventNote}\nReply naturally as "You" in JSON.`
-    : `Conversation so far:\n${formattedTranscript || '(chat just started)'}\n\nReply naturally as "You" to the Stranger's latest message(s) in JSON.`;
+    ? `Chat:\n${formattedTranscript || '(started)'}\n\nEvent: ${eventNote}\nReply as "You" in JSON.`
+    : `Chat:\n${formattedTranscript || '(started)'}\n\nReply as "You" to Stranger's latest message in JSON.`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: promptContent,
-    config: {
-      systemInstruction,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          messages: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: '1 to 3 short casual chat bubbles as sent by a real human.',
-          },
-          stickerId: {
-            type: Type.STRING,
-            description:
-              'Optional sticker id from allowed list only when fitting; omit or empty string otherwise.',
-          },
-          shouldLeave: {
-            type: Type.BOOLEAN,
-            description: 'True only if the human persona would genuinely disconnect/leave now.',
-          },
-        },
-        required: ['messages'],
-      },
-    },
-  });
-
-  const rawText = (response.text ?? '{}').trim();
-  const parsed = JSON.parse(rawText) as {
-    messages?: unknown;
+  let parsed: {
+    bubbles?: unknown;
     stickerId?: unknown;
+    nextMood?: unknown;
+    warmthDelta?: unknown;
+    patienceDelta?: unknown;
+    energyDelta?: unknown;
     shouldLeave?: unknown;
   };
 
-  const messages = Array.isArray(parsed.messages)
-    ? parsed.messages
-        .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
-        .map((m) => m.trim().slice(0, 300))
+  if (getServerGroqApiKey()) {
+    parsed = await callGroqJson<typeof parsed>(systemInstruction, promptContent);
+  } else {
+    const ai = getAiClient();
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: promptContent,
+      config: {
+        systemInstruction,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            bubbles: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  text: { type: Type.STRING },
+                  translation: {
+                    type: Type.STRING,
+                    description: `Translation into ${targetLangName}, or empty string if already in ${targetLangName}.`,
+                  },
+                },
+                required: ['text'],
+              },
+              description: '1 to 3 short casual chat bubbles with optional translation.',
+            },
+            stickerId: {
+              type: Type.STRING,
+              description: 'Optional sticker id from allowed list; empty string otherwise.',
+            },
+            nextMood: {
+              type: Type.STRING,
+              enum: VALID_EMOTIONS,
+            },
+            warmthDelta: { type: Type.INTEGER },
+            patienceDelta: { type: Type.INTEGER },
+            energyDelta: { type: Type.INTEGER },
+            shouldLeave: { type: Type.BOOLEAN },
+          },
+          required: ['bubbles', 'nextMood'],
+        },
+      },
+    });
+    const rawText = (response.text ?? '{}').trim();
+    parsed = JSON.parse(rawText) as typeof parsed;
+  }
+
+  if (typeof parsed.nextMood === 'string' && VALID_EMOTIONS.includes(parsed.nextMood as BotEmotion)) {
+    session.emotion.mood = parsed.nextMood as BotEmotion;
+  }
+  if (typeof parsed.warmthDelta === 'number' && Number.isFinite(parsed.warmthDelta)) {
+    const delta = Math.max(-2, Math.min(2, Math.round(parsed.warmthDelta)));
+    session.emotion.warmth = clampMetric(session.emotion.warmth + delta);
+  }
+  if (typeof parsed.patienceDelta === 'number' && Number.isFinite(parsed.patienceDelta)) {
+    const delta = Math.max(-2, Math.min(2, Math.round(parsed.patienceDelta)));
+    session.emotion.patience = clampMetric(session.emotion.patience + delta);
+  }
+  if (typeof parsed.energyDelta === 'number' && Number.isFinite(parsed.energyDelta)) {
+    const delta = Math.max(-2, Math.min(2, Math.round(parsed.energyDelta)));
+    session.emotion.energy = clampMetric(session.emotion.energy + delta);
+  }
+
+  const bubbles: BotReplyBubble[] = Array.isArray(parsed.bubbles)
+    ? parsed.bubbles
+        .filter(
+          (b): b is { text: string; translation?: unknown } =>
+            Boolean(b && typeof b === 'object' && typeof (b as { text?: unknown }).text === 'string'),
+        )
+        .map((b) => {
+          const text = b.text.trim().slice(0, 300);
+          const rawTrans = typeof b.translation === 'string' ? b.translation.trim().slice(0, 300) : '';
+          const translatedText =
+            rawTrans && rawTrans.toLowerCase() !== text.toLowerCase() ? rawTrans : undefined;
+          return { text, translatedText };
+        })
+        .filter((b) => b.text.length > 0)
         .slice(0, 3)
     : [];
 
@@ -498,11 +867,82 @@ Critical realism rules:
       ? parsed.stickerId.trim()
       : undefined;
 
+  const isNonEnglishForeignBarrier = session.country !== 'Indonesia' && !session.speaksEnglish;
+  const allowLeave =
+    Boolean(parsed.shouldLeave) &&
+    (session.turnCount >= 3 || isNonEnglishForeignBarrier || session.emotion.patience <= 3);
+
+  const shouldLeave = allowLeave || (session.turnCount >= 4 && session.emotion.patience <= 1);
+
   return {
-    messages,
+    bubbles,
+    messages: bubbles.map((b) => b.text),
     stickerId,
-    shouldLeave: Boolean(parsed.shouldLeave),
+    shouldLeave,
+    emotion: {
+      mood: session.emotion.mood,
+      energy: session.emotion.energy,
+    },
   };
+}
+
+export async function translateTexts(
+  texts: string[],
+  targetLang: 'id' | 'en',
+): Promise<Array<string | null>> {
+  const cleaned = texts.map((t) => t.trim().slice(0, 500)).slice(0, 20);
+  if (cleaned.length === 0) return [];
+
+  const targetLangName =
+    targetLang === 'en' ? 'natural casual English' : 'natural casual Bahasa Indonesia';
+
+  const systemInstruction = `Translate each chat message in the input JSON array into ${targetLangName}.
+If a message is ALREADY in ${targetLangName}, or is only slang laughter/emoji/numbers/punctuation (e.g. "wkwk", "haha", "lol", "p", "👍"), put "" (empty string) for that index.
+Return strictly a JSON object: { "translations": ["...", "..."] } with the exact same length as the input array.`;
+
+  let arr: unknown[] = [];
+
+  if (getServerGroqApiKey()) {
+    const resObj = await callGroqJson<{ translations?: unknown }>(
+      systemInstruction,
+      JSON.stringify(cleaned),
+    );
+    if (Array.isArray(resObj.translations)) {
+      arr = resObj.translations;
+    }
+  } else {
+    const ai = getAiClient();
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: JSON.stringify(cleaned),
+      config: {
+        systemInstruction,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            translations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          required: ['translations'],
+        },
+      },
+    });
+    const raw = (response.text ?? '{}').trim();
+    const parsed = JSON.parse(raw) as { translations?: unknown };
+    if (Array.isArray(parsed.translations)) {
+      arr = parsed.translations;
+    }
+  }
+
+  return cleaned.map((orig, idx) => {
+    const val = typeof arr[idx] === 'string' ? arr[idx].trim() : '';
+    if (!val || val.toLowerCase() === orig.toLowerCase()) return null;
+    return val;
+  });
 }
 
 export function deleteBotSession(sessionId: string): void {

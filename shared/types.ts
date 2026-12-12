@@ -27,6 +27,8 @@ export interface ChatMessage {
   id: string;
   sender: 'me' | 'stranger' | 'system';
   text: string;
+  translatedText?: string;
+  translationLang?: Language;
   timestamp: number;
   kind?: 'text' | 'prompt' | 'socials_reveal' | 'warning' | 'sticker' | 'gif' | 'e2ee';
   stickerId?: string;

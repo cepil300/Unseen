@@ -48,6 +48,8 @@ export type ChatPhase = 'idle' | 'queued' | 'matched' | 'ended';
 
 const BROWSER_ID_KEY = 'duaasing_browser_id';
 const BAN_KEY = 'duaasing_ban';
+const BOT_API_BASE = (import.meta.env.VITE_BOT_API_URL || '').trim().replace(/\/+$/, '');
+const botApiUrl = (path: string) => `${BOT_API_BASE}${path}`;
 
 interface LobbyPresence {
   sessionId: string;
@@ -287,6 +289,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   const botFallbackTimerRef = useRef<number | null>(null);
   const botDebounceTimerRef = useRef<number | null>(null);
   const botGameTimerRef = useRef<number | null>(null);
+  const botInactivityTimerRef = useRef<number | null>(null);
   const botTypingTimersRef = useRef<number[]>([]);
   const botAbortRef = useRef<AbortController | null>(null);
   const userTypingRef = useRef<boolean>(false);
@@ -402,7 +405,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     }
   }, []);
 
+  const clearBotInactivityTimer = useCallback(() => {
+    if (botInactivityTimerRef.current !== null) {
+      window.clearTimeout(botInactivityTimerRef.current);
+      botInactivityTimerRef.current = null;
+    }
+  }, []);
+
   const clearBotActivityTimers = useCallback(() => {
+    clearBotInactivityTimer();
     if (botDebounceTimerRef.current !== null) {
       window.clearTimeout(botDebounceTimerRef.current);
       botDebounceTimerRef.current = null;
@@ -419,13 +430,13 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       botAbortRef.current.abort();
       botAbortRef.current = null;
     }
-  }, []);
+  }, [clearBotInactivityTimer]);
 
   const cleanupRoomChannel = useCallback(() => {
     clearBotActivityTimers();
     const prevRoom = activeRoomRef.current;
     if (prevRoom?.isBot && prevRoom.botSessionId) {
-      fetch('/api/bot/end', {
+      fetch(botApiUrl('/api/bot/end'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: prevRoom.botSessionId }),
@@ -649,6 +660,33 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           });
           setPartnerTyping(false);
           setBlockedReason(null);
+
+          const targetLang = langRef.current;
+          const isTextMsg = (!msg.kind || msg.kind === 'text') && typeof msg.text === 'string' && msg.text.trim().length > 1;
+          const maybeForeign =
+            partner.country !== 'Indonesia' ||
+            targetLang === 'en' ||
+            /[^\x00-\x7F]/.test(msg.text);
+          if (isTextMsg && maybeForeign) {
+            void fetch(botApiUrl('/api/translate'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ texts: [msg.text], targetLang }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((resData: { translations?: Array<string | null> } | null) => {
+                const translated = resData?.translations?.[0];
+                if (!translated || activeRoomRef.current?.roomId !== roomId) return;
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === msg.id
+                      ? { ...m, translatedText: translated, translationLang: targetLang }
+                      : m,
+                  ),
+                );
+              })
+              .catch(() => {});
+          }
         });
       });
 
@@ -881,23 +919,72 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     [clearBotFallbackTimer, cleanupRoomChannel, requeueAfterPartnerLeft, trackLobbyPresence],
   );
 
+  const resetBotInactivityTimer = useCallback(
+    (roomId: string) => {
+      clearBotInactivityTimer();
+      const idleMs = 14000 + Math.floor(Math.random() * 6001); // 14 - 20 seconds
+
+      const scheduleIdleCheck = (delayMs: number, typingGraceLeft: number) => {
+        botInactivityTimerRef.current = window.setTimeout(() => {
+          botInactivityTimerRef.current = null;
+          if (
+            phaseRef.current !== 'matched' ||
+            activeRoomRef.current?.roomId !== roomId ||
+            !activeRoomRef.current?.isBot
+          ) {
+            return;
+          }
+          // Wait if bot is still composing/delivering a reply
+          if (botDebounceTimerRef.current !== null || botAbortRef.current !== null) {
+            return;
+          }
+          if (userTypingRef.current && typingGraceLeft > 0) {
+            scheduleIdleCheck(4000, typingGraceLeft - 1);
+            return;
+          }
+          requeueAfterPartnerLeft('skipped');
+        }, delayMs);
+      };
+
+      scheduleIdleCheck(idleMs, 2);
+    },
+    [clearBotInactivityTimer, requeueAfterPartnerLeft],
+  );
+
   const deliverBotSequence = useCallback(
     (
       roomId: string,
-      bubbles: string[],
+      bubbles: Array<{ text: string; translatedText?: string }>,
       stickerId?: string,
       shouldLeave?: boolean,
+      emotion?: { mood?: string; energy?: number },
+      alreadyShownTyping = false,
     ) => {
+      clearBotInactivityTimer();
       const isCurrentBotRoom = () =>
         phaseRef.current === 'matched' &&
         activeRoomRef.current?.roomId === roomId &&
         Boolean(activeRoomRef.current?.isBot);
 
+      const energy = typeof emotion?.energy === 'number' ? emotion.energy : 6;
+      const mood = emotion?.mood || 'neutral';
+      const paceMultiplier =
+        mood === 'excited' || mood === 'annoyed' || energy >= 8
+          ? 0.8
+          : mood === 'tired' || mood === 'sad' || mood === 'shy' || energy <= 3
+            ? 1.15
+            : 1;
+
       let cursorMs = 0;
 
-      bubbles.forEach((text, index) => {
-        const startTypingAt = cursorMs + (index === 0 ? 120 : 320 + Math.floor(Math.random() * 350));
-        const typingDuration = Math.min(2900, Math.max(750, text.length * 52 + Math.floor(Math.random() * 450)));
+      bubbles.forEach((bubble, index) => {
+        const isFirstAfterApi = index === 0 && alreadyShownTyping;
+        const baseGap = isFirstAfterApi ? 0 : index === 0 ? 80 : 180 + Math.floor(Math.random() * 180);
+        const startTypingAt = cursorMs + Math.round(baseGap * paceMultiplier);
+        const rawDuration = isFirstAfterApi
+          ? 240 + Math.floor(Math.random() * 180)
+          : Math.min(950, Math.max(320, bubble.text.length * 22 + Math.floor(Math.random() * 180)));
+        const typingDuration = Math.round(rawDuration * paceMultiplier);
         const deliverAt = startTypingAt + typingDuration;
 
         const tStart = window.setTimeout(() => {
@@ -917,7 +1004,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             {
               id: msgId,
               sender: 'stranger',
-              text,
+              text: bubble.text,
+              translatedText: bubble.translatedText,
+              translationLang: bubble.translatedText ? langRef.current : undefined,
               timestamp: Date.now(),
               kind: 'text',
             },
@@ -929,7 +1018,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       });
 
       if (stickerId && VALID_STICKER_IDS.has(stickerId)) {
-        const stickerAt = cursorMs + (bubbles.length > 0 ? 550 : 900);
+        const stickerAt = cursorMs + (bubbles.length > 0 ? 320 : 450);
         const tSticker = window.setTimeout(() => {
           if (!isCurrentBotRoom()) return;
           setPartnerTyping(false);
@@ -953,19 +1042,26 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
 
       if (shouldLeave) {
-        const leaveAt = cursorMs + 1400;
+        const leaveAt = cursorMs + 1200;
         const tLeave = window.setTimeout(() => {
           if (!isCurrentBotRoom()) return;
           requeueAfterPartnerLeft('skipped');
         }, leaveAt);
         botTypingTimersRef.current.push(tLeave);
+      } else {
+        const tDone = window.setTimeout(() => {
+          if (!isCurrentBotRoom()) return;
+          resetBotInactivityTimer(roomId);
+        }, cursorMs + 50);
+        botTypingTimersRef.current.push(tDone);
       }
     },
-    [requeueAfterPartnerLeft],
+    [clearBotInactivityTimer, requeueAfterPartnerLeft, resetBotInactivityTimer],
   );
 
   const scheduleBotReply = useCallback(
     (botSessionId: string, roomId: string, eventNote?: string, immediate = false) => {
+      clearBotInactivityTimer();
       if (botDebounceTimerRef.current !== null) {
         window.clearTimeout(botDebounceTimerRef.current);
         botDebounceTimerRef.current = null;
@@ -983,7 +1079,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         if (userTypingRef.current && !retriedTyping && !immediate) {
           botDebounceTimerRef.current = window.setTimeout(() => {
             void runRequest(true);
-          }, 900);
+          }, 550);
           return;
         }
 
@@ -993,14 +1089,25 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         const controller = new AbortController();
         botAbortRef.current = controller;
 
+        const typingHintTimer = window.setTimeout(() => {
+          if (
+            phaseRef.current === 'matched' &&
+            activeRoomRef.current?.roomId === roomId &&
+            botAbortRef.current === controller
+          ) {
+            setPartnerTyping(true);
+          }
+        }, 220);
+
         try {
-          const res = await fetch('/api/bot/reply', {
+          const res = await fetch(botApiUrl('/api/bot/reply'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: controller.signal,
             body: JSON.stringify({
               sessionId: botSessionId,
-              history: messagesRef.current.slice(-24).map((m) => ({
+              userLang: langRef.current,
+              history: messagesRef.current.slice(-18).map((m) => ({
                 sender: m.sender,
                 text: m.text,
                 kind: m.kind,
@@ -1010,11 +1117,26 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             }),
           });
 
-          if (!res.ok) return;
+          window.clearTimeout(typingHintTimer);
+
+          if (!res.ok) {
+            setPartnerTyping(false);
+            if (res.status === 429) {
+              setBlockedReason(
+                langRef.current === 'en'
+                  ? 'API rate limit / quota reached (429). Please check your API key in Settings > Secrets.'
+                  : 'Kuota / batas permintaan API AI tercapai (429). Silakan cek API key Anda di Settings > Secrets.',
+              );
+            }
+            resetBotInactivityTimer(roomId);
+            return;
+          }
           const data = (await res.json()) as {
+            bubbles?: Array<{ text: string; translatedText?: string }>;
             messages?: string[];
             stickerId?: string;
             shouldLeave?: boolean;
+            emotion?: { mood?: string; energy?: number };
           };
 
           if (
@@ -1025,26 +1147,50 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             return;
           }
 
-          const replyBubbles = Array.isArray(data.messages) ? data.messages : [];
+          const replyBubbles = Array.isArray(data.bubbles)
+            ? data.bubbles
+            : Array.isArray(data.messages)
+              ? data.messages.map((text) => ({ text }))
+              : [];
+
           if (replyBubbles.length > 0 || data.stickerId || data.shouldLeave) {
-            deliverBotSequence(roomId, replyBubbles, data.stickerId, data.shouldLeave);
+            deliverBotSequence(
+              roomId,
+              replyBubbles,
+              data.stickerId,
+              data.shouldLeave,
+              data.emotion,
+              true,
+            );
+          } else {
+            setPartnerTyping(false);
+            resetBotInactivityTimer(roomId);
           }
         } catch {
-          // Ignore aborted or transient fetch errors
+          window.clearTimeout(typingHintTimer);
+          setPartnerTyping(false);
+          if (
+            phaseRef.current === 'matched' &&
+            activeRoomRef.current?.roomId === roomId &&
+            activeRoomRef.current?.isBot
+          ) {
+            resetBotInactivityTimer(roomId);
+          }
         } finally {
+          window.clearTimeout(typingHintTimer);
           if (botAbortRef.current === controller) {
             botAbortRef.current = null;
           }
         }
       };
 
-      const delayMs = immediate ? 350 : 950 + Math.floor(Math.random() * 550);
+      const delayMs = immediate ? 150 : 200 + Math.floor(Math.random() * 200);
       botDebounceTimerRef.current = window.setTimeout(() => {
         botDebounceTimerRef.current = null;
         void runRequest(false);
       }, delayMs);
     },
-    [deliverBotSequence],
+    [clearBotInactivityTimer, deliverBotSequence, resetBotInactivityTimer],
   );
 
   const scheduleBotGameMove = useCallback(
@@ -1066,21 +1212,31 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         botGameTimerRef.current = window.setTimeout(() => {
           botGameTimerRef.current = null;
           if (!isCurrentBotRoom()) return;
-          setActiveGame((prev) => {
-            if (!prev || prev.type !== 'tictactoe' || prev.winner || prev.currentTurn !== botSymbol) {
-              return prev;
-            }
-            const idx = pickBotTicTacToeMove(prev.board, botSymbol);
-            if (idx === null) return prev;
-            const nextBoard = [...prev.board];
-            nextBoard[idx] = botSymbol;
-            return {
-              ...prev,
-              board: nextBoard,
-              winner: checkTicTacToeWinner(nextBoard),
-              currentTurn: prev.mySymbol,
-            };
+          const prev = activeGameRef.current;
+          if (!prev || prev.type !== 'tictactoe' || prev.winner || prev.currentTurn !== botSymbol) {
+            return;
+          }
+          const idx = pickBotTicTacToeMove(prev.board, botSymbol);
+          if (idx === null) return;
+          const nextBoard = [...prev.board];
+          nextBoard[idx] = botSymbol;
+          const winner = checkTicTacToeWinner(nextBoard);
+          setActiveGame({
+            ...prev,
+            board: nextBoard,
+            winner,
+            currentTurn: prev.mySymbol,
           });
+          const botSessionId = activeRoomRef.current?.botSessionId;
+          if (winner && botSessionId && Math.random() < 0.7) {
+            const outcomeNote =
+              winner === 'draw'
+                ? 'You just tied a Tic-Tac-Toe game (draw).'
+                : winner === botSymbol
+                  ? 'You just WON the Tic-Tac-Toe game! Tease or celebrate briefly in 1 short bubble.'
+                  : 'You just LOST the Tic-Tac-Toe game.';
+            scheduleBotReply(botSessionId, roomId, outcomeNote);
+          }
         }, 700 + Math.floor(Math.random() * 700));
       } else if (game.type === 'connect4') {
         const botColor = game.myColor === 'R' ? 'Y' : 'R';
@@ -1089,34 +1245,44 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         botGameTimerRef.current = window.setTimeout(() => {
           botGameTimerRef.current = null;
           if (!isCurrentBotRoom()) return;
-          setActiveGame((prev) => {
-            if (!prev || prev.type !== 'connect4' || prev.winner || prev.currentTurn !== botColor) {
-              return prev;
+          const prev = activeGameRef.current;
+          if (!prev || prev.type !== 'connect4' || prev.winner || prev.currentTurn !== botColor) {
+            return;
+          }
+          const col = pickBotConnect4Col(prev.grid, botColor);
+          if (col === null) return;
+          const nextGrid = prev.grid.map((row) => [...row]);
+          let targetRow = -1;
+          for (let r = 5; r >= 0; r--) {
+            if (nextGrid[r][col] === null) {
+              targetRow = r;
+              break;
             }
-            const col = pickBotConnect4Col(prev.grid, botColor);
-            if (col === null) return prev;
-            const nextGrid = prev.grid.map((row) => [...row]);
-            let targetRow = -1;
-            for (let r = 5; r >= 0; r--) {
-              if (nextGrid[r][col] === null) {
-                targetRow = r;
-                break;
-              }
-            }
-            if (targetRow === -1) return prev;
-            nextGrid[targetRow][col] = botColor;
-            return {
-              ...prev,
-              grid: nextGrid,
-              lastMove: { row: targetRow, col },
-              winner: checkConnect4Winner(nextGrid),
-              currentTurn: prev.myColor,
-            };
+          }
+          if (targetRow === -1) return;
+          nextGrid[targetRow][col] = botColor;
+          const winner = checkConnect4Winner(nextGrid);
+          setActiveGame({
+            ...prev,
+            grid: nextGrid,
+            lastMove: { row: targetRow, col },
+            winner,
+            currentTurn: prev.myColor,
           });
+          const botSessionId = activeRoomRef.current?.botSessionId;
+          if (winner && botSessionId && Math.random() < 0.7) {
+            const outcomeNote =
+              winner === 'draw'
+                ? 'You just tied a Connect 4 game (draw).'
+                : winner === botColor
+                  ? 'You just WON Connect 4! React playfully in 1 short bubble.'
+                  : 'You just LOST Connect 4.';
+            scheduleBotReply(botSessionId, roomId, outcomeNote);
+          }
         }, 800 + Math.floor(Math.random() * 750));
       }
     },
-    [],
+    [scheduleBotReply],
   );
 
   const enterBotRoom = useCallback(
@@ -1125,7 +1291,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       partnerCountry: string;
       partnerDistanceKm: number | null;
       partnerCoords: GeoCoords;
-      initialOpener: string | null;
+      initialOpener: { text: string; translatedText?: string } | null;
     }) => {
       clearBotFallbackTimer();
       cleanupRoomChannel();
@@ -1204,7 +1370,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       trackLobbyPresence('chatting');
 
       if (botData.initialOpener) {
-        const delayBeforeOpener = 900 + Math.floor(Math.random() * 1100);
+        const delayBeforeOpener = 450 + Math.floor(Math.random() * 450);
+        const openerBubble = botData.initialOpener;
         const tOpener = window.setTimeout(() => {
           if (
             phaseRef.current !== 'matched' ||
@@ -1213,12 +1380,20 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           ) {
             return;
           }
-          deliverBotSequence(roomId, [botData.initialOpener!]);
+          deliverBotSequence(roomId, [openerBubble]);
         }, delayBeforeOpener);
         botTypingTimersRef.current.push(tOpener);
+      } else {
+        resetBotInactivityTimer(roomId);
       }
     },
-    [cleanupRoomChannel, clearBotFallbackTimer, deliverBotSequence, trackLobbyPresence],
+    [
+      cleanupRoomChannel,
+      clearBotFallbackTimer,
+      deliverBotSequence,
+      resetBotInactivityTimer,
+      trackLobbyPresence,
+    ],
   );
 
   const resolveRpsRoundIfReady = (tracker: InternalRpsTracker) => {
@@ -1784,12 +1959,13 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
           void (async () => {
             try {
-              const res = await fetch('/api/bot/start', {
+              const res = await fetch(botApiUrl('/api/bot/start'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   userCountry: searchParamsRef.current.country || countryRef.current,
                   userCoords: searchParamsRef.current.coords,
+                  userLang: langRef.current,
                 }),
               });
               if (!res.ok) return;
@@ -1798,7 +1974,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
                 partnerCountry: string;
                 partnerDistanceKm: number | null;
                 partnerCoords: GeoCoords;
-                initialOpener: string | null;
+                initialOpener: { text: string; translatedText?: string } | null;
               };
               if (
                 phaseRef.current !== 'queued' ||
@@ -1806,7 +1982,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
                 pendingOfferRef.current ||
                 acceptingOfferRef.current
               ) {
-                fetch('/api/bot/end', {
+                fetch(botApiUrl('/api/bot/end'), {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ sessionId: botData.sessionId }),
@@ -1953,11 +2129,16 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       const roomCh = roomChannelRef.current;
       userTypingRef.current = isTyping;
       if (!room || phaseRef.current !== 'matched') return;
-      if (room.isBot) return;
+      if (room.isBot) {
+        if (isTyping && botInactivityTimerRef.current !== null) {
+          resetBotInactivityTimer(room.roomId);
+        }
+        return;
+      }
       if (!roomCh) return;
       broadcastEncrypted(roomCh, room.roomId, 'typing', { isTyping });
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, resetBotInactivityTimer],
   );
 
   const sendPrompt = useCallback(
@@ -2075,6 +2256,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
 
       if (room.isBot) {
+        resetBotInactivityTimer(room.roomId);
         scheduleBotGameMove(room.roomId, createdGame);
       } else {
         broadcastEncrypted(roomCh, room.roomId, 'game_start', {
@@ -2085,7 +2267,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         });
       }
     },
-    [broadcastEncrypted, scheduleBotGameMove],
+    [broadcastEncrypted, resetBotInactivityTimer, scheduleBotGameMove],
   );
 
   const startGame = useCallback(
@@ -2113,8 +2295,17 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       setActiveGame(nextState);
 
       if (room.isBot) {
+        resetBotInactivityTimer(room.roomId);
         if (!nextState.winner) {
           scheduleBotGameMove(room.roomId, nextState);
+        } else if (room.botSessionId && Math.random() < 0.7) {
+          const outcomeNote =
+            nextState.winner === 'draw'
+              ? 'You just tied a Tic-Tac-Toe game (draw).'
+              : nextState.winner === nextState.mySymbol
+                ? 'The stranger just BEAT you in Tic-Tac-Toe! React playfully or slightly salty in 1 short bubble.'
+                : 'You just WON Tic-Tac-Toe!';
+          scheduleBotReply(room.botSessionId, room.roomId, outcomeNote);
         }
       } else {
         broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
@@ -2123,7 +2314,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         });
       }
     },
-    [broadcastEncrypted, scheduleBotGameMove],
+    [broadcastEncrypted, resetBotInactivityTimer, scheduleBotGameMove, scheduleBotReply],
   );
 
   const makeConnect4Move = useCallback(
@@ -2154,8 +2345,17 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       setActiveGame(nextState);
 
       if (room.isBot) {
+        resetBotInactivityTimer(room.roomId);
         if (!nextState.winner) {
           scheduleBotGameMove(room.roomId, nextState);
+        } else if (room.botSessionId && Math.random() < 0.7) {
+          const outcomeNote =
+            nextState.winner === 'draw'
+              ? 'You just tied a Connect 4 game (draw).'
+              : nextState.winner === nextState.myColor
+                ? 'The stranger just BEAT you in Connect 4! React with genuine emotion in 1 short bubble.'
+                : 'You just WON Connect 4!';
+          scheduleBotReply(room.botSessionId, room.roomId, outcomeNote);
         }
       } else {
         broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
@@ -2164,7 +2364,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         });
       }
     },
-    [broadcastEncrypted, scheduleBotGameMove],
+    [broadcastEncrypted, resetBotInactivityTimer, scheduleBotGameMove, scheduleBotReply],
   );
 
   const makeRpsMove = useCallback(
@@ -2176,12 +2376,14 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       tracker.myChoice = choice;
 
       if (room.isBot) {
+        resetBotInactivityTimer(room.roomId);
         resolveRpsRoundIfReady(tracker);
         if (!tracker.partnerChoice && !tracker.matchWinner) {
           if (botGameTimerRef.current !== null) {
             window.clearTimeout(botGameTimerRef.current);
           }
           const roomId = room.roomId;
+          const botSessionId = room.botSessionId;
           botGameTimerRef.current = window.setTimeout(() => {
             botGameTimerRef.current = null;
             if (
@@ -2196,6 +2398,13 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             const choices: RpsChoice[] = ['rock', 'paper', 'scissors'];
             tracker.partnerChoice = choices[Math.floor(Math.random() * choices.length)];
             resolveRpsRoundIfReady(tracker);
+            if (tracker.matchWinner && botSessionId && Math.random() < 0.75) {
+              const outcomeNote =
+                tracker.matchWinner === 'partner'
+                  ? 'You just WON Rock Paper Scissors best-of-3! React playfully in 1 short bubble.'
+                  : 'The stranger just BEAT you in Rock Paper Scissors best-of-3! React in 1 short bubble.';
+              scheduleBotReply(botSessionId, roomId, outcomeNote);
+            }
           }, 650 + Math.floor(Math.random() * 650));
         }
       } else {
@@ -2208,7 +2417,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         resolveRpsRoundIfReady(tracker);
       }
     },
-    [broadcastEncrypted],
+    [broadcastEncrypted, resetBotInactivityTimer, scheduleBotReply],
   );
 
   const rematchGame = useCallback(() => {

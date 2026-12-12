@@ -790,6 +790,11 @@ export function ChatWorkspace({
                   );
                 }
 
+                const showTranslation =
+                  !isMe &&
+                  Boolean(msg.translatedText) &&
+                  msg.translatedText!.trim().toLowerCase() !== msg.text.trim().toLowerCase();
+
                 return (
                   <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                     <div
@@ -799,7 +804,12 @@ export function ChatWorkspace({
                           : 'bg-white dark:bg-[#1A1A1A] text-[#111111] dark:text-[#F3F3F1] rounded-2xl rounded-bl-sm'
                       }`}
                     >
-                      {msg.text}
+                      <p>{msg.text}</p>
+                      {showTranslation && (
+                        <p className="mt-1.5 pt-1.5 border-t border-black/[0.08] dark:border-white/[0.1] text-xs leading-relaxed text-[#666662] dark:text-[#A1A1AA]">
+                          {msg.translatedText}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );

@@ -10,6 +10,8 @@ import {
   createBotSession,
   deleteBotSession,
   generateBotReply,
+  hasServerAiApiKey,
+  translateTexts,
   type BotHistoryItem,
 } from './server/botService.ts';
 import type {
@@ -849,21 +851,29 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/bot/start', (req, res) => {
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      res.status(503).json({ error: 'Chat partner service unavailable (missing GEMINI_API_KEY).' });
+    if (!hasServerAiApiKey()) {
+      console.warn('[bot] GROQ_API_KEY / GEMINI_API_KEY is not set in server environment.');
+      res.status(503).json({
+        error: 'Chat partner service unavailable (missing GROQ_API_KEY or GEMINI_API_KEY).',
+      });
       return;
     }
-    const body = (req.body || {}) as { userCountry?: unknown; userCoords?: unknown };
+    const body = (req.body || {}) as {
+      userCountry?: unknown;
+      userCoords?: unknown;
+      userLang?: unknown;
+    };
     const userCountry = typeof body.userCountry === 'string' && body.userCountry.trim()
       ? body.userCountry.trim()
       : 'Indonesia';
+    const userLang = body.userLang === 'en' ? 'en' : 'id';
     const rawCoords = body.userCoords as { lat?: unknown; lng?: unknown } | undefined;
     const userCoords =
       rawCoords && typeof rawCoords.lat === 'number' && typeof rawCoords.lng === 'number'
         ? { lat: rawCoords.lat, lng: rawCoords.lng }
         : undefined;
 
-    const session = createBotSession(userCountry, userCoords);
+    const session = createBotSession(userCountry, userCoords, userLang);
     res.json(session);
   });
 
@@ -873,6 +883,7 @@ async function startServer(): Promise<void> {
         sessionId?: unknown;
         history?: unknown;
         eventNote?: unknown;
+        userLang?: unknown;
       };
       if (typeof body.sessionId !== 'string' || !body.sessionId.trim()) {
         res.status(400).json({ error: 'Missing sessionId' });
@@ -890,12 +901,39 @@ async function startServer(): Promise<void> {
         : [];
 
       const eventNote = typeof body.eventNote === 'string' ? body.eventNote.slice(0, 300) : undefined;
-      const reply = await generateBotReply(body.sessionId.trim(), history, eventNote);
+      const userLang = body.userLang === 'en' ? 'en' : 'id';
+      const reply = await generateBotReply(body.sessionId.trim(), history, eventNote, userLang);
       res.json(reply);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to generate reply';
-      const status = message.includes('not found') ? 404 : 500;
+      const isQuota =
+        message.includes('429') ||
+        message.includes('RESOURCE_EXHAUSTED') ||
+        message.includes('rate_limit');
+      const status = isQuota ? 429 : message.includes('not found') ? 404 : 500;
       res.status(status).json({ error: message });
+    }
+  });
+
+  app.post('/api/translate', async (req, res) => {
+    try {
+      if (!hasServerAiApiKey()) {
+        res.json({ translations: [] });
+        return;
+      }
+      const body = (req.body || {}) as { texts?: unknown; targetLang?: unknown };
+      const texts = Array.isArray(body.texts)
+        ? body.texts.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        : [];
+      const targetLang = body.targetLang === 'en' ? 'en' : 'id';
+      if (texts.length === 0) {
+        res.json({ translations: [] });
+        return;
+      }
+      const translations = await translateTexts(texts, targetLang);
+      res.json({ translations });
+    } catch {
+      res.json({ translations: [] });
     }
   });
 
