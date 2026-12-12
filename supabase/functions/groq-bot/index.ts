@@ -683,7 +683,21 @@ async function requestGroqCompletion(
   model: string,
   systemInstruction: string,
   userPrompt: string,
+  useJsonMode = true,
 ): Promise<{ ok: true; content: string } | { ok: false; status: number; errText: string }> {
+  const payloadBody: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: 'system', content: systemInstruction },
+      { role: 'user', content: userPrompt },
+    ],
+    temperature: 0.85,
+    max_tokens: 450,
+  };
+  if (useJsonMode) {
+    payloadBody.response_format = { type: 'json_object' };
+  }
+
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -691,16 +705,7 @@ async function requestGroqCompletion(
       Authorization: `Bearer ${apiKey}`,
     },
     signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: systemInstruction },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.85,
-      max_tokens: 450,
-      response_format: { type: 'json_object' },
-    }),
+    body: JSON.stringify(payloadBody),
   });
 
   if (!res.ok) {
@@ -714,6 +719,24 @@ async function requestGroqCompletion(
   return { ok: true, content: (payload.choices?.[0]?.message?.content ?? '{}').trim() };
 }
 
+function parseModelJson<T>(rawContent: string): T {
+  const cleaned = rawContent
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as T;
+    }
+    throw new Error('Model did not return valid JSON.');
+  }
+}
+
 async function callGroqJson<T>(
   systemInstruction: string,
   userPrompt: string,
@@ -721,7 +744,9 @@ async function callGroqJson<T>(
 ): Promise<T> {
   const apiKey = getGroqApiKey();
   if (!apiKey) {
-    throw new Error('GROQ_API_KEY is not configured on the server.');
+    throw new Error(
+      'GROQ_API_KEY is not configured. Please set GROQ_API_KEY in Supabase Edge Function secrets.',
+    );
   }
 
   const envModel = (Deno.env.get('GROQ_MODEL') ?? '').trim();
@@ -741,20 +766,32 @@ async function callGroqJson<T>(
       if (tried.has(candidate)) continue;
       tried.add(candidate);
 
-      const result = await requestGroqCompletion(
+      let result = await requestGroqCompletion(
         apiKey,
         candidate,
         systemInstruction,
         userPrompt,
+        true,
       );
+
+      if (
+        !result.ok &&
+        result.status === 400 &&
+        (result.errText.includes('json_validate_failed') ||
+          result.errText.includes('response_format'))
+      ) {
+        result = await requestGroqCompletion(
+          apiKey,
+          candidate,
+          systemInstruction,
+          userPrompt,
+          false,
+        );
+      }
+
       if (result.ok) {
         resolvedGroqModel = candidate;
-        const cleaned = result.content
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-        return JSON.parse(cleaned) as T;
+        return parseModelJson<T>(result.content);
       }
 
       lastError = `Groq API error (${result.status}): ${result.errText.slice(0, 400)}`;
@@ -1050,62 +1087,94 @@ Deno.serve(async (req: Request) => {
     return new Response('ok', { status: 200, headers: CORS_HEADERS });
   }
 
-  const url = new URL(req.url);
-  const pathname = url.pathname.replace(/\/+$/, '');
-
-  if (req.method === 'GET' && (pathname.endsWith('/health') || pathname.endsWith('/groq-bot') || pathname === '')) {
-    return jsonResponse({
-      ok: true,
-      groqConfigured: Boolean(getGroqApiKey()),
-      activeBotSessions: botSessions.size,
-    });
-  }
-
-  if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
-  }
-
-  let body: Record<string, unknown> = {};
   try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
-    body = {};
-  }
+    const url = new URL(req.url);
+    const pathname = url.pathname.replace(/\/+$/, '');
+    const groqKey = getGroqApiKey();
 
-  const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
-
-  if (pathname.endsWith('/api/bot/start') || pathname.endsWith('/start') || action === 'start') {
-    if (!getGroqApiKey()) {
-      return jsonResponse(
-        { error: 'Chat partner service unavailable (missing GROQ_API_KEY).' },
-        503,
-      );
+    if (
+      req.method === 'GET' &&
+      (pathname.endsWith('/health') || pathname.endsWith('/groq-bot') || pathname === '')
+    ) {
+      return jsonResponse({
+        ok: true,
+        groqConfigured: Boolean(groqKey),
+        activeBotSessions: botSessions.size,
+      });
     }
 
-    const userCountry =
-      typeof body.userCountry === 'string' && body.userCountry.trim()
-        ? body.userCountry.trim()
-        : 'Indonesia';
-    const userLang = body.userLang === 'en' ? 'en' : 'id';
-    const rawCoords = body.userCoords as { lat?: unknown; lng?: unknown } | undefined;
-    const userCoords =
-      rawCoords && typeof rawCoords.lat === 'number' && typeof rawCoords.lng === 'number'
-        ? { lat: rawCoords.lat, lng: rawCoords.lng }
-        : undefined;
-
-    const session = createBotSession(userCountry, userCoords, userLang);
-    return jsonResponse(session);
-  }
-
-  if (pathname.endsWith('/api/bot/reply') || pathname.endsWith('/reply') || action === 'reply') {
-    if (!getGroqApiKey()) {
-      return jsonResponse(
-        { error: 'Chat partner service unavailable (missing GROQ_API_KEY).' },
-        503,
-      );
+    if (req.method !== 'POST') {
+      return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
+    let body: Record<string, unknown> = {};
     try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+
+    const explicitAction = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+    const isRootCall = pathname.endsWith('/groq-bot') || pathname === '';
+
+    let route: 'start' | 'reply' | 'translate' | 'end' | 'unknown' = 'unknown';
+    if (pathname.endsWith('/api/bot/start') || pathname.endsWith('/start') || explicitAction === 'start') {
+      route = 'start';
+    } else if (pathname.endsWith('/api/bot/reply') || pathname.endsWith('/reply') || explicitAction === 'reply') {
+      route = 'reply';
+    } else if (pathname.endsWith('/api/translate') || pathname.endsWith('/translate') || explicitAction === 'translate') {
+      route = 'translate';
+    } else if (pathname.endsWith('/api/bot/end') || pathname.endsWith('/end') || explicitAction === 'end') {
+      route = 'end';
+    } else if (isRootCall) {
+      if (Array.isArray(body.texts)) {
+        route = 'translate';
+      } else if (typeof body.sessionId === 'string' && Array.isArray(body.history)) {
+        route = 'reply';
+      } else if (typeof body.sessionId === 'string') {
+        route = 'end';
+      } else {
+        route = 'start';
+      }
+    }
+
+    if (route === 'start') {
+      if (!groqKey) {
+        return jsonResponse(
+          {
+            error:
+              'GROQ_API_KEY is not configured. Please set GROQ_API_KEY in Supabase Edge Function secrets.',
+          },
+          503,
+        );
+      }
+
+      const userCountry =
+        typeof body.userCountry === 'string' && body.userCountry.trim()
+          ? body.userCountry.trim()
+          : 'Indonesia';
+      const userLang = body.userLang === 'en' ? 'en' : 'id';
+      const rawCoords = body.userCoords as { lat?: unknown; lng?: unknown } | undefined;
+      const userCoords =
+        rawCoords && typeof rawCoords.lat === 'number' && typeof rawCoords.lng === 'number'
+          ? { lat: rawCoords.lat, lng: rawCoords.lng }
+          : undefined;
+
+      const session = createBotSession(userCountry, userCoords, userLang);
+      return jsonResponse(session);
+    }
+
+    if (route === 'reply') {
+      if (!groqKey) {
+        return jsonResponse(
+          {
+            error:
+              'GROQ_API_KEY is not configured. Please set GROQ_API_KEY in Supabase Edge Function secrets.',
+          },
+          503,
+        );
+      }
+
       if (typeof body.sessionId !== 'string' || !body.sessionId.trim()) {
         return jsonResponse({ error: 'Missing sessionId' }, 400);
       }
@@ -1134,21 +1203,18 @@ Deno.serve(async (req: Request) => {
         body.sessionState,
       );
       return jsonResponse(reply);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to generate reply';
-      const isQuota =
-        message.includes('429') ||
-        message.includes('RESOURCE_EXHAUSTED') ||
-        message.includes('rate_limit');
-      const status = isQuota ? 429 : message.includes('not found') ? 404 : 500;
-      return jsonResponse({ error: message }, status);
     }
-  }
 
-  if (pathname.endsWith('/api/translate') || pathname.endsWith('/translate') || action === 'translate') {
-    try {
-      if (!getGroqApiKey()) {
-        return jsonResponse({ translations: [] });
+    if (route === 'translate') {
+      if (!groqKey) {
+        return jsonResponse(
+          {
+            translations: [],
+            error:
+              'GROQ_API_KEY is not configured. Please set GROQ_API_KEY in Supabase Edge Function secrets.',
+          },
+          503,
+        );
       }
       const texts = Array.isArray(body.texts)
         ? body.texts.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
@@ -1159,17 +1225,23 @@ Deno.serve(async (req: Request) => {
       }
       const translations = await translateTexts(texts, targetLang);
       return jsonResponse({ translations });
-    } catch {
-      return jsonResponse({ translations: [] });
     }
-  }
 
-  if (pathname.endsWith('/api/bot/end') || pathname.endsWith('/end') || action === 'end') {
-    if (typeof body.sessionId === 'string' && body.sessionId.trim()) {
-      botSessions.delete(body.sessionId.trim());
+    if (route === 'end') {
+      if (typeof body.sessionId === 'string' && body.sessionId.trim()) {
+        botSessions.delete(body.sessionId.trim());
+      }
+      return jsonResponse({ ok: true });
     }
-    return jsonResponse({ ok: true });
-  }
 
-  return jsonResponse({ error: 'Not found' }, 404);
+    return jsonResponse({ error: 'Not found' }, 404);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unexpected server error';
+    const isQuota =
+      message.includes('429') ||
+      message.includes('RESOURCE_EXHAUSTED') ||
+      message.includes('rate_limit');
+    const status = isQuota ? 429 : message.includes('not found') ? 404 : 500;
+    return jsonResponse({ error: message }, status);
+  }
 });

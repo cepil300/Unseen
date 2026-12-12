@@ -277,32 +277,18 @@ export function checkConnect4Winner(grid: Array<Array<'R' | 'Y' | null>>): 'R' |
 }
 
 export async function resolveClientGeo(): Promise<{ country: string; coords?: GeoCoords }> {
-  // 1. Try local /api/geo if served with a Node server (e.g. AI Studio dev)
+  // 1. Primary HTTPS+CORS geolocation: ipapi.co
   try {
-    const res = await fetch('/api/geo', { signal: AbortSignal.timeout(1200) });
-    if (res.ok) {
-      const data = (await res.json()) as { country?: string; coords?: GeoCoords };
-      if (data.country) {
-        return { country: data.country, coords: data.coords };
-      }
-    }
-  } catch {
-    // Ignore on static hosting (GitHub Pages)
-  }
-
-  // 2. Direct client-side IP geolocation (works on static hosting without backend)
-  try {
-    const res = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(2000) });
+    const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(2500) });
     if (res.ok) {
       const data = (await res.json()) as {
-        success?: boolean;
-        country?: string;
         country_code?: string;
+        country_name?: string;
         latitude?: number;
         longitude?: number;
       };
-      if (data.success !== false && data.country_code) {
-        const country = mapCountryCodeToDisplay(data.country_code, data.country);
+      if (data.country_code) {
+        const country = mapCountryCodeToDisplay(data.country_code, data.country_name);
         const coords =
           typeof data.latitude === 'number' && typeof data.longitude === 'number'
             ? { lat: data.latitude, lng: data.longitude }
@@ -311,11 +297,28 @@ export async function resolveClientGeo(): Promise<{ country: string; coords?: Ge
       }
     }
   } catch {
-    // Fallback
+    // Try secondary provider
   }
 
+  // 2. Secondary HTTPS+CORS geolocation: api.country.is
   try {
-    const res = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: AbortSignal.timeout(2000) });
+    const res = await fetch('https://api.country.is/', { signal: AbortSignal.timeout(2500) });
+    if (res.ok) {
+      const data = (await res.json()) as { country?: string };
+      if (data.country) {
+        const country = mapCountryCodeToDisplay(data.country);
+        return { country, coords: COUNTRY_COORDS[country] ?? COUNTRY_COORDS.Indonesia };
+      }
+    }
+  } catch {
+    // Try tertiary provider
+  }
+
+  // 3. Tertiary HTTPS+CORS geolocation: geojs.io
+  try {
+    const res = await fetch('https://get.geojs.io/v1/ip/geo.json', {
+      signal: AbortSignal.timeout(2500),
+    });
     if (res.ok) {
       const data = (await res.json()) as {
         country?: string;
@@ -327,20 +330,17 @@ export async function resolveClientGeo(): Promise<{ country: string; coords?: Ge
         const country = mapCountryCodeToDisplay(data.country_code, data.country);
         const lat = Number(data.latitude);
         const lng = Number(data.longitude);
-        const coords = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : COUNTRY_COORDS[country];
+        const coords =
+          Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : COUNTRY_COORDS[country];
         return { country, coords };
       }
     }
   } catch {
-    // Fallback
+    // Fall back to default 'ID'
   }
 
-  const navLang = (typeof navigator !== 'undefined' ? navigator.language : 'id').toLowerCase();
-  if (navLang.startsWith('ms')) return { country: 'Malaysia', coords: COUNTRY_COORDS.Malaysia };
-  if (navLang.startsWith('ja')) return { country: 'Jepang', coords: COUNTRY_COORDS.Jepang };
-  if (navLang.startsWith('ko')) return { country: 'Korea Selatan', coords: COUNTRY_COORDS['Korea Selatan'] };
-  if (navLang.includes('en-sg')) return { country: 'Singapura', coords: COUNTRY_COORDS.Singapura };
-  if (navLang.includes('en-au')) return { country: 'Australia', coords: COUNTRY_COORDS.Australia };
-  if (navLang.includes('en-gb')) return { country: 'Inggris', coords: COUNTRY_COORDS.Inggris };
-  return { country: 'Indonesia', coords: COUNTRY_COORDS.Indonesia };
+  return {
+    country: mapCountryCodeToDisplay('ID', 'Indonesia'),
+    coords: COUNTRY_COORDS.Indonesia,
+  };
 }
