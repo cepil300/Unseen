@@ -810,9 +810,9 @@ export function createBotSession(
     userCoords ?? COUNTRY_FALLBACK_COORDS[userCountry] ?? { lat: -6.2088, lng: 106.8456 };
   const partnerDistanceKm = Math.max(1, Math.round(haversineKm(effectiveUserCoords, partnerCoords)));
 
-  // ~55% chance the partner says hi first after a brief moment
+  // 50:50 chance the partner says hi first or waits for user
   let initialOpener: BotReplyBubble | null = null;
-  if (Math.random() < 0.55) {
+  if (Math.random() < 0.5) {
     const picked = pickRandom(session.sampleOpeners);
     initialOpener = {
       text: picked.text,
@@ -1020,7 +1020,10 @@ Rules:
   const isNonEnglishForeignBarrier = session.country !== 'Indonesia' && !session.speaksEnglish;
   const allowLeave =
     Boolean(parsed.shouldLeave) &&
-    (session.turnCount >= 2 || isNonEnglishForeignBarrier || session.emotion.patience <= 5);
+    (session.turnCount >= 2 ||
+      isNonEnglishForeignBarrier ||
+      session.emotion.patience <= 5 ||
+      Boolean(eventNote));
 
   const shouldLeave = allowLeave || (session.turnCount >= 3 && session.emotion.patience <= 1);
 

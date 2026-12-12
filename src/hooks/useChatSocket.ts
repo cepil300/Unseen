@@ -312,6 +312,16 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   const botDebounceTimerRef = useRef<number | null>(null);
   const botGameTimerRef = useRef<number | null>(null);
   const botInactivityTimerRef = useRef<number | null>(null);
+  const botIdleNudgedRef = useRef<boolean>(false);
+  const scheduleBotReplyRef = useRef<
+    ((
+      botSessionId: string,
+      roomId: string,
+      eventNote?: string,
+      immediate?: boolean,
+      skipOnError?: boolean,
+    ) => void) | null
+  >(null);
   const botTypingTimersRef = useRef<number[]>([]);
   const botAbortRef = useRef<AbortController | null>(null);
   const userTypingRef = useRef<boolean>(false);
@@ -917,7 +927,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   const resetBotInactivityTimer = useCallback(
     (roomId: string) => {
       clearBotInactivityTimer();
-      const idleMs = 14000 + Math.floor(Math.random() * 6001); // 14 - 20 seconds
+      const idleMs = 10000 + Math.floor(Math.random() * 5001); // 10 - 15 seconds
 
       const scheduleIdleCheck = (delayMs: number, typingGraceLeft: number) => {
         botInactivityTimerRef.current = window.setTimeout(() => {
@@ -937,6 +947,20 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             scheduleIdleCheck(4000, typingGraceLeft - 1);
             return;
           }
+
+          const botSessionId = activeRoomRef.current?.botSessionId;
+          // ~55% chance to check in once if not yet nudged; ~45% (or after nudge) directly skip
+          if (!botIdleNudgedRef.current && botSessionId && Math.random() < 0.55) {
+            botIdleNudgedRef.current = true;
+            const noMessagesYet =
+              mySentCountRef.current === 0 && (sessionTrackerRef.current?.partnerCount ?? 0) === 0;
+            const idleNote = noMessagesYet
+              ? 'You both matched and waited ~12 seconds in silence without Stranger saying anything. Send 1 super short natural check-in/opener in your persona language (e.g. "haloo?", "p", "woi kok diem", "u there?") OR set shouldLeave=true if impatient. Keep it 2-8 words max.'
+              : 'Stranger went quiet and has not replied for ~12 seconds. Either ask/check in briefly in 1 super short casual line (e.g. "haloo? kok ilang", "sibuk ya?", "woi masih disitu?", "u there?") OR set shouldLeave=true if annoyed or bored of waiting. Keep it 2-10 words max.';
+            scheduleBotReplyRef.current?.(botSessionId, roomId, idleNote, true, true);
+            return;
+          }
+
           requeueAfterPartnerLeft('skipped');
         }, delayMs);
       };
@@ -1051,7 +1075,13 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   );
 
   const scheduleBotReply = useCallback(
-    (botSessionId: string, roomId: string, eventNote?: string, immediate = false) => {
+    (
+      botSessionId: string,
+      roomId: string,
+      eventNote?: string,
+      immediate = false,
+      skipOnError = false,
+    ) => {
       clearBotInactivityTimer();
       if (botDebounceTimerRef.current !== null) {
         window.clearTimeout(botDebounceTimerRef.current);
@@ -1100,7 +1130,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           });
 
           if (!res.ok) {
-            if (res.status === 429) {
+            if (res.status === 429 && !skipOnError) {
               if (rateLimitRetriesLeft > 0) {
                 setPartnerTyping(false);
                 setBlockedReason(null);
@@ -1120,7 +1150,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               return;
             }
             setPartnerTyping(false);
-            resetBotInactivityTimer(roomId);
+            if (skipOnError) {
+              requeueAfterPartnerLeft('skipped');
+            } else {
+              resetBotInactivityTimer(roomId);
+            }
             return;
           }
           const data = (await res.json()) as {
@@ -1161,11 +1195,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               data.stickerId,
               data.shouldLeave,
               data.emotion,
-              true,
+              !skipOnError,
             );
           } else {
             setPartnerTyping(false);
-            resetBotInactivityTimer(roomId);
+            if (skipOnError) {
+              requeueAfterPartnerLeft('skipped');
+            } else {
+              resetBotInactivityTimer(roomId);
+            }
           }
         } catch {
           setPartnerTyping(false);
@@ -1174,7 +1212,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             activeRoomRef.current?.roomId === roomId &&
             activeRoomRef.current?.isBot
           ) {
-            resetBotInactivityTimer(roomId);
+            if (skipOnError) {
+              requeueAfterPartnerLeft('skipped');
+            } else {
+              resetBotInactivityTimer(roomId);
+            }
           }
         } finally {
           if (botAbortRef.current === controller) {
@@ -1189,8 +1231,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         void runRequest(false);
       }, delayMs);
     },
-    [clearBotInactivityTimer, deliverBotSequence, resetBotInactivityTimer],
+    [clearBotInactivityTimer, deliverBotSequence, requeueAfterPartnerLeft, resetBotInactivityTimer],
   );
+
+  scheduleBotReplyRef.current = scheduleBotReply;
 
   const scheduleBotGameMove = useCallback(
     (roomId: string, game: ActiveGameState) => {
@@ -1326,6 +1370,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       };
       mySentCountRef.current = 0;
       userTypingRef.current = false;
+      botIdleNudgedRef.current = false;
 
       phaseRef.current = 'matched';
       setPhase('matched');
@@ -1371,7 +1416,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       trackLobbyPresence('chatting');
 
       if (botData.initialOpener) {
-        const delayBeforeOpener = 450 + Math.floor(Math.random() * 450);
+        const delayBeforeOpener = 800 + Math.floor(Math.random() * 1400);
         const openerBubble = botData.initialOpener;
         const tOpener = window.setTimeout(() => {
           if (
@@ -2049,6 +2094,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       };
 
       userTypingRef.current = false;
+      botIdleNudgedRef.current = false;
       setMessages((prev) => [...prev, msg]);
       if (room.isBot && room.botSessionId) {
         scheduleBotReply(room.botSessionId, room.roomId);
@@ -2082,6 +2128,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         stickerId,
       };
 
+      botIdleNudgedRef.current = false;
       setMessages((prev) => [...prev, msg]);
       if (room.isBot && room.botSessionId) {
         scheduleBotReply(room.botSessionId, room.roomId);
@@ -2115,6 +2162,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         gifId,
       };
 
+      botIdleNudgedRef.current = false;
       setMessages((prev) => [...prev, msg]);
       if (room.isBot && room.botSessionId) {
         scheduleBotReply(room.botSessionId, room.roomId);
