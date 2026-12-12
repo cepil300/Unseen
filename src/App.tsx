@@ -29,9 +29,11 @@ export default function App() {
   const [lang, setLang] = useState<Language>(() => {
     try {
       const saved = localStorage.getItem(LANG_KEY);
-      return saved === 'en' ? 'en' : 'id';
+      if (saved === 'id' || saved === 'en') return saved;
+      const navLang = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase();
+      return navLang.startsWith('id') ? 'id' : 'en';
     } catch {
-      return 'id';
+      return 'en';
     }
   });
 

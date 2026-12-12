@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Languages, MapPin, Moon, Sun, X } from 'lucide-react';
 import type { Language } from '../../shared/types.ts';
 import { getCopy } from '../i18n/translations.ts';
-import { HeroChatIllustration } from './MinimalIllustrations.tsx';
+import { UnseenLogo } from './UnseenLogo.tsx';
 
 interface LandingViewProps {
   lang: Language;
@@ -37,33 +37,18 @@ export function LandingView({
           href="#top"
           className="font-display text-lg font-bold tracking-tight text-[#111111] dark:text-[#F3F3F1] inline-flex items-center gap-2 whitespace-nowrap shrink-0"
         >
-          <img
-            src={`${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}logo.png`}
-            alt=""
-            aria-hidden="true"
-            className="w-6 h-6 object-contain shrink-0 select-none drop-shadow-[0_1px_1px_rgba(15,23,42,0.16)] dark:drop-shadow-none"
-          />
+          <UnseenLogo variant="icon" size="sm" />
           <span>{copy.brand}</span>
         </a>
 
         <nav className="hidden md:flex items-center gap-6 text-xs sm:text-sm font-medium text-[#666662] dark:text-[#A1A1AA]">
-          {(
-            [
-              ['cara-kerja', copy.nav.howItWorks],
-              ['mini-game', copy.nav.miniGames],
-              ['keamanan', copy.nav.safety],
-              ['privasi', copy.nav.privacy],
-            ] as Array<[InfoTab, string]>
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveInfo(id)}
-              className="hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {label}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setActiveInfo('cara-kerja')}
+            className="hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {copy.nav.howItWorks}
+          </button>
         </nav>
 
         {/* Top Right Corner: Borderless Language Switcher */}
@@ -106,18 +91,10 @@ export function LandingView({
         className="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-8"
       >
         <div className="w-full max-w-lg text-center space-y-7">
-          <HeroChatIllustration />
+          <UnseenLogo variant="full" size="lg" />
 
-          <h1
-            className="font-display font-bold tracking-tight leading-[1.08]"
-            style={{
-              fontSize: 'clamp(2.1rem, 4.2vw, 3.25rem)',
-              textWrap: 'balance',
-            }}
-          >
-            {copy.landing.headlineTop}
-            <br />
-            {copy.landing.headlineBottom}
+          <h1 className="sr-only">
+            {copy.landing.headlineTop} {copy.landing.headlineBottom}
           </h1>
 
           <p
@@ -147,10 +124,10 @@ export function LandingView({
                 role="switch"
                 aria-checked={nearest}
                 onClick={onToggleNearest}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-2.5 shrink-0 transition-colors cursor-pointer ${
+                className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-2 shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer ${
                   nearest
-                    ? 'bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA]'
-                    : 'bg-[#F0F0EC] dark:bg-[#1A1A1A] text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
+                    ? 'text-[#2563EB] dark:text-[#60A5FA]'
+                    : 'text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
                 }`}
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
@@ -179,13 +156,6 @@ export function LandingView({
           >
             {copy.nav.howItWorks}
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveInfo('keamanan')}
-            className="md:hidden hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors cursor-pointer"
-          >
-            {copy.nav.safety}
-          </button>
           <span className="hidden md:inline">{copy.landing.footerNote}</span>
         </div>
 
@@ -203,18 +173,20 @@ export function LandingView({
       {/* Borderless Floating Info Sheet Modal */}
       {activeInfo && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setActiveInfo(null)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-[#1A1A1A] rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl shadow-black/15 dark:shadow-black/50"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto no-scrollbar bg-white dark:bg-[#1A1A1A] rounded-3xl p-5 sm:p-7 space-y-4 sm:space-y-5 shadow-2xl shadow-black/15 dark:shadow-black/50"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="font-display text-xl font-bold">{infoTabs[activeInfo].title}</h2>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg sm:text-xl font-bold leading-snug">
+                  {infoTabs[activeInfo].title}
+                </h2>
                 <p className="text-xs text-[#666662] dark:text-[#A1A1AA] mt-1">
                   {infoTabs[activeInfo].subtitle}
                 </p>
@@ -223,19 +195,19 @@ export function LandingView({
                 type="button"
                 onClick={() => setActiveInfo(null)}
                 aria-label="Close"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#262626] cursor-pointer"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#262626] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 p-1 bg-[#F0F0EC] dark:bg-[#0F0F0F] rounded-xl overflow-x-auto no-scrollbar">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[#F0F0EC] dark:bg-[#0F0F0F] rounded-xl">
               {(['cara-kerja', 'mini-game', 'keamanan', 'privasi'] as InfoTab[]).map((id) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setActiveInfo(id)}
-                  className={`flex-1 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[36px] sm:min-h-[34px] px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer ${
                     activeInfo === id
                       ? 'bg-white dark:bg-[#262626] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
                       : 'text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'

@@ -26,6 +26,7 @@ import {
   haversineKm,
   pickRandomPromptIndex,
   SAFE_FILTER_MESSAGE_LIMIT,
+  symmetricPairScore,
   VALID_GIF_IDS,
   VALID_STICKER_IDS,
 } from '../lib/chatLogic.ts';
@@ -795,7 +796,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         }
       }
     } else {
-      let bestScore: { priority: number; dist: number; sessionId: string } | null = null;
+      let bestScore: { priority: number; tieBreaker: number; sessionId: string } | null = null;
 
       for (const peer of queuedPeers) {
         if (peer.inviteCode) continue;
@@ -813,17 +814,26 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         const eitherNearest = myNearest || peer.nearest;
         const oldestWait = Math.max(now - myQueuedAt, now - (peer.queuedAt || now));
 
-        if (!sameCountry && oldestWait < 3000) continue;
-        if (sameCountry && eitherNearest && dist > 2500 && oldestWait < 3000) continue;
+        if (eitherNearest) {
+          // Prioritize local & nearest first when Nearest is enabled, then fall back globally after 3s
+          if (!sameCountry && oldestWait < 3000) continue;
+          if (sameCountry && dist > 2500 && oldestWait < 3000) continue;
+        }
 
-        const priority = sameCountry ? (eitherNearest ? 0 : 1) : 2;
+        const priority = eitherNearest ? (sameCountry ? 0 : 2) : 1;
+        const tieBreaker = eitherNearest
+          ? dist
+          : symmetricPairScore(sessionIdRef.current, peer.sessionId);
+
         if (
           !bestScore ||
           priority < bestScore.priority ||
-          (priority === bestScore.priority && dist < bestScore.dist) ||
-          (priority === bestScore.priority && dist === bestScore.dist && peer.sessionId < bestScore.sessionId)
+          (priority === bestScore.priority && tieBreaker < bestScore.tieBreaker) ||
+          (priority === bestScore.priority &&
+            tieBreaker === bestScore.tieBreaker &&
+            peer.sessionId < bestScore.sessionId)
         ) {
-          bestScore = { priority, dist, sessionId: peer.sessionId };
+          bestScore = { priority, tieBreaker, sessionId: peer.sessionId };
           bestCandidate = peer;
         }
       }

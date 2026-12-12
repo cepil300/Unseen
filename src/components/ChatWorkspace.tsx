@@ -32,6 +32,8 @@ import { DEFAULT_EMOJIS, GIFS, GIF_MAP, STICKERS, STICKER_MAP } from '../data/st
 import { GamePickerGrid } from './GamePickerGrid.tsx';
 import { MiniGamesPanel } from './MiniGamesPanel.tsx';
 import { EndedIllustration, SearchingIllustration } from './MinimalIllustrations.tsx';
+import { UnseenLogo } from './UnseenLogo.tsx';
+import { ChatConnectionHeader } from './ChatConnectionHeader.tsx';
 
 interface ChatWorkspaceProps {
   lang: Language;
@@ -336,48 +338,11 @@ export function ChatWorkspace({
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-2">
+          <div className="min-w-0 flex-1 flex items-center">
             <span className="font-display font-bold text-sm sm:text-base tracking-tight inline-flex items-center gap-1.5 min-w-0">
-              <img
-                src={`${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}logo.png`}
-                alt=""
-                aria-hidden="true"
-                className="w-5 h-5 sm:w-[22px] sm:h-[22px] object-contain shrink-0 select-none drop-shadow-[0_1px_1px_rgba(15,23,42,0.16)] dark:drop-shadow-none"
-              />
+              <UnseenLogo variant="icon" size="sm" />
               <span className="truncate">{copy.brand}</span>
             </span>
-            {phase === 'matched' && (
-              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] truncate leading-tight inline-flex items-center gap-1">
-                <span className="hidden sm:inline" aria-hidden="true">
-                  ·{' '}
-                </span>
-                <span>
-                  {partnerCountry}
-                  <span aria-hidden="true"> · </span>
-                  {partnerDistanceKm !== null ? c.approxKm(partnerDistanceKm) : c.sameCountry}
-                </span>
-                {e2eeActive && (
-                  <span
-                    title={c.e2eeNotice(e2eeSafetyCode)}
-                    className="inline-flex items-center gap-1 text-[#16A34A] dark:text-[#4ADE80] shrink-0"
-                  >
-                    <span aria-hidden="true" className="text-[#666662] dark:text-[#A1A1AA]">
-                      ·
-                    </span>
-                    <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline font-medium">{c.e2eeShort}</span>
-                  </span>
-                )}
-              </span>
-            )}
-            {phase === 'queued' && (
-              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] truncate leading-tight">
-                <span className="hidden sm:inline" aria-hidden="true">
-                  ·{' '}
-                </span>
-                {c.searchingHeader}
-              </span>
-            )}
           </div>
         </div>
 
@@ -512,6 +477,12 @@ export function ChatWorkspace({
             activeGame ? 'lg:col-span-7' : 'lg:col-span-12 max-w-3xl mx-auto w-full'
           } flex flex-col min-h-0 h-full`}
         >
+          <ChatConnectionHeader
+            phase={phase}
+            myCountry={country}
+            partnerCountry={partnerCountry}
+          />
+
           {activeGame && (
             <div className="lg:hidden shrink-0 px-1.5 sm:px-2 pt-1 pb-1.5 max-h-[64%] overflow-y-auto no-scrollbar">
               <MiniGamesPanel
@@ -559,10 +530,8 @@ export function ChatWorkspace({
                   <p className="text-xs sm:text-sm text-[#666662] dark:text-[#A1A1AA] leading-relaxed">
                     {queueInviteCode
                       ? c.waitingInviteDesc
-                      : waitSeconds >= 3
-                        ? lang === 'en'
-                          ? 'Expanding search across all regions to connect you with anyone online.'
-                          : 'Melempar jaring ke seluruh semesta internet demi menemukan satu jiwa online yang sama-sama lagi gabut.'
+                      : !nearest || waitSeconds >= 3
+                        ? c.waitingGlobalDesc
                         : c.waitingQueueDesc(country, nearest)}
                   </p>
                 </div>

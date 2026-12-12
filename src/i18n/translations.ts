@@ -13,29 +13,29 @@ export const TRANSLATIONS = {
       headlineTop: 'Dua orang asing.',
       headlineBottom: 'Satu obrolan.',
       subtitle:
-        'Obrolan anonim instan dengan orang asing di seluruh dunia. Tanpa akun, tanpa pelacakan, dan tanpa pesan tersimpan, murni percakapan real-time.',
+        'Cari teman ngobrol tanpa identitas. tanpa akun, dan tanpa jejak, 100% anonim.',
       countryLabel: 'Negara otomatis',
       nearestLabel: 'Terdekat',
-      nearestHintExact: 'Lokasi terdeteksi · Mencari pengguna terdekat',
-      nearestHintCountry: 'Prioritas terdekat · Berdasarkan lokasi IP',
-      nearestOffHint: 'Acak di negara yang sama',
+      nearestHintExact: 'Lokasi terdeteksi · Mencari pengguna lokal & terdekat',
+      nearestHintCountry: 'Prioritas lokal & terdekat · Berdasarkan lokasi IP',
+      nearestOffHint: 'Acak ke seluruh negara',
       startChat: 'Mulai Obrolan',
       createTestRoom: 'Buat tautan ruang uji 2 tab',
       online: 'online',
       activeChats: 'obrolan berlangsung',
       textOnly: 'Teks saja',
-      footerNote: 'Dilengkapi pemecah kebekuan, mini-game, dan filter pesan awal',
+      footerNote: 'Terenkripsi end-to-end dengan pemecah kebekuan, mini-game, dan filter pesan awal',
       light: 'Terang',
       dark: 'Gelap',
       infoTabs: {
         'cara-kerja': {
           tabLabel: 'Cara Kerja',
           title: 'Cara Kerja Unseen',
-          subtitle: 'Masuk dalam satu klik, langsung terhubung dengan satu orang asing acak.',
+          subtitle: 'Masuk dalam satu klik, langsung terhubung acak dengan orang asing di seluruh dunia.',
           points: [
             {
               heading: 'Tanpa akun dan profil',
-              body: 'Tidak perlu email, kata sandi, atau foto. Negara terdeteksi otomatis dari IP sebagai bahan pembuka.',
+              body: 'Tidak perlu email, kata sandi, atau foto. Pencarian default terhubung acak ke seluruh negara, atau aktifkan Terdekat untuk memprioritaskan pengguna lokal.',
             },
             {
               heading: 'Pertanyaan pembuka otomatis',
@@ -54,15 +54,15 @@ export const TRANSLATIONS = {
           points: [
             {
               heading: 'Tic-Tac-Toe & Connect 4',
-              body: 'Permainan papan giliran bergantian secara real-time dengan deteksi kemenangan otomatis oleh server.',
+              body: 'Permainan papan giliran bergantian secara real-time dengan langkah terenkripsi dan deteksi kemenangan otomatis.',
             },
             {
               heading: 'Batu Gunting Kertas (Best of 3)',
-              body: 'Pilihan masing-masing disembunyikan sampai kedua pemain menentukan langkahnya.',
+              body: 'Pilihan masing-masing tetap tersembunyi dan terenkripsi sampai kedua pemain mengunci langkahnya.',
             },
             {
               heading: 'Kartu Pertanyaan, Would You Rather & Hot Take',
-              body: 'Kirim kartu topik acak ke ruang obrolan kapan pun kalian butuh bahan diskusi baru.',
+              body: 'Kirim kartu topik acak atau bereaksi dengan stiker, emoji, dan GIF bawaan kapan pun butuh suasana baru.',
             },
           ],
         },
@@ -72,31 +72,35 @@ export const TRANSLATIONS = {
           subtitle: 'Dirancang khusus untuk mencegah spam dan menjaga kenyamanan percakapan.',
           points: [
             {
-              heading: 'Teks saja, tanpa kamera atau kirim file',
-              body: 'Tidak ada video, rekaman suara, atau unggahan gambar mentah untuk menghindari konten yang tidak diinginkan.',
+              heading: 'Tanpa kamera atau unggah file mentah',
+              body: 'Hanya mendukung teks serta stiker, emoji, dan GIF bawaan—tanpa video, rekaman suara, atau unggahan gambar mentah.',
             },
             {
               heading: 'Penyaring 5 pesan pertama',
-              body: 'Tautan eksternal, email, nomor telepon, dan @username diblokir otomatis pada lima pesan awal guna menangkal bot.',
+              body: 'Tautan eksternal, email, nomor telepon, dan @username diblokir otomatis pada lima pesan awal guna menangkal spam dan bot.',
             },
             {
-              heading: 'Lewati & laporkan cepat',
-              body: 'Keluar dari obrolan kapan saja atau laporkan perilaku mengganggu untuk langsung memutus sesi.',
+              heading: 'Lewati & putus sesi seketika',
+              body: 'Keluar dari obrolan kapan saja dengan satu klik Lewati atau tombol Esc untuk langsung memutus percakapan.',
             },
           ],
         },
         privasi: {
           tabLabel: 'Privasi',
-          title: 'Privasi Tanpa Log',
-          subtitle: 'Percakapan hanya hidup selama sesi berlangsung.',
+          title: 'Enkripsi & Privasi Tanpa Jejak',
+          subtitle: 'Percakapanmu terenkripsi penuh dan hanya hidup selama sesi berlangsung.',
           points: [
             {
-              heading: 'Nol penyimpanan database',
-              body: 'Isi pesan hanya berada di memori sementara server dan langsung terhapus saat obrolan diakhiri atau tab ditutup.',
+              heading: 'Enkripsi end-to-end (ECDH P-256 & AES-GCM)',
+              body: 'Begitu obrolan dimulai, kedua browser bertukar kunci sementara untuk mengenkripsi semua pesan, stiker, GIF, dan mini-game secara langsung.',
             },
             {
-              heading: 'ID peramban anonim',
-              body: 'ID acak lokal hanya digunakan untuk mencegah penyalahgunaan berulang jika sebuah sesi dilaporkan.',
+              heading: 'Nol penyimpanan & tanpa jejak',
+              body: 'Tidak ada database riwayat pesan. Semua percakapan langsung lenyap saat kamu melewati obrolan atau menutup tab.',
+            },
+            {
+              heading: '100% anonim tanpa identitas',
+              body: 'Tidak ada profil, pelacakan identitas, atau riwayat percakapan yang dikaitkan dengan dirimu.',
             },
           ],
         },
@@ -117,10 +121,12 @@ export const TRANSLATIONS = {
       waitingQueueTitle: 'Mencari teman bicara...',
       waitingInviteDesc:
         'Bagikan tautan ruang ini atau buka di tab browser kedua untuk langsung terhubung.',
-      waitingQueueDesc: (country: string, nearest: boolean) =>
+      waitingQueueDesc: (_country: string, nearest: boolean) =>
         nearest
-          ? `Mencari pengguna terdekat di ${country} yang sedang online.`
-          : 'Lagi nyariin warga lokal yang masih melek buat diajak ngobrol',
+          ? 'Lagi nyariin warga lokal terdekat yang masih melek buat diajak ngobrol'
+          : 'Melempar jaring ke seluruh semesta internet demi menemukan satu jiwa online yang sama-sama lagi gabut.',
+      waitingGlobalDesc:
+        'Melempar jaring ke seluruh semesta internet demi menemukan satu jiwa online yang sama-sama lagi gabut.',
       sameCountry: 'Negara sama',
       approxKm: (km: number) => `~${km} km`,
       wsConnecting: 'Menghubungkan ke Supabase Realtime...',
@@ -254,29 +260,29 @@ export const TRANSLATIONS = {
       headlineTop: 'Two strangers.',
       headlineBottom: 'One chat.',
       subtitle:
-        'Instant anonymous chat with strangers worldwide. No accounts, no tracking, and zero stored messages just pure, real-time conversations.',
+        'Find someone to chat with without an identity. No accounts, no trace, 100% anonymous.',
       countryLabel: 'Automatic country',
       nearestLabel: 'Nearest',
-      nearestHintExact: 'Location active · Matching nearest users first',
-      nearestHintCountry: 'Nearest priority · Based on IP location',
-      nearestOffHint: 'Random match in your country',
+      nearestHintExact: 'Location active · Matching local & nearest users first',
+      nearestHintCountry: 'Local & nearest priority · Based on IP location',
+      nearestOffHint: 'Random match worldwide',
       startChat: 'Start Chatting',
       createTestRoom: 'Create 2-tab test room link',
       online: 'online',
       activeChats: 'active chats',
       textOnly: 'Text only',
-      footerNote: 'Built-in icebreakers, mini-games, and early message safety filter',
+      footerNote: 'End-to-end encrypted with icebreakers, mini-games, and early message safety filter',
       light: 'Light',
       dark: 'Dark',
       infoTabs: {
         'cara-kerja': {
           tabLabel: 'How It Works',
           title: 'How Unseen Works',
-          subtitle: 'Jump in with one click and match with one random stranger.',
+          subtitle: 'Jump in with one click and match randomly with a stranger anywhere in the world.',
           points: [
             {
               heading: 'No accounts or profiles',
-              body: 'No email, password, or photo needed. Your country is detected automatically from your IP as a natural icebreaker.',
+              body: 'No email, password, or photo needed. Matches connect globally at random by default, or toggle Nearest to prioritize local and nearby users first.',
             },
             {
               heading: 'Shared opening question',
@@ -295,49 +301,53 @@ export const TRANSLATIONS = {
           points: [
             {
               heading: 'Tic-Tac-Toe & Connect 4',
-              body: 'Real-time turn-based board games with automatic server-side win detection.',
+              body: 'Real-time turn-based board games with encrypted moves and automatic win detection.',
             },
             {
               heading: 'Rock Paper Scissors (Best of 3)',
-              body: 'Both choices stay hidden on the server until both players lock in their move.',
+              body: 'Both choices stay hidden and encrypted until both players lock in their move.',
             },
             {
               heading: 'Questions, Would You Rather & Hot Takes',
-              body: 'Drop a fresh prompt card into the chat whenever you want a new topic.',
+              body: 'Drop a fresh prompt card or react with built-in stickers, emojis, and GIFs whenever you want a new vibe.',
             },
           ],
         },
         keamanan: {
           tabLabel: 'Safety',
           title: 'Safety & Automated Filtering',
-          subtitle: 'Designed to deter spam bots and keep conversations comfortable.',
+          subtitle: 'Designed to deter spam bots and keep every conversation comfortable.',
           points: [
             {
-              heading: 'Text-only, no cameras or uploads',
-              body: 'No video, voice notes, or raw image uploads so unsolicited media is never possible.',
+              heading: 'No cameras or raw file uploads',
+              body: 'Supports text plus built-in stickers, emojis, and GIFs only—no video, voice notes, or unsolicited image uploads.',
             },
             {
               heading: 'First 5 messages filter',
               body: 'External links, emails, phone numbers, and @handles are blocked in your opening 5 messages to stop spam.',
             },
             {
-              heading: 'Instant skip & report',
-              body: 'Leave any chat immediately or report disruptive behavior to disconnect and issue a temporary cooldown.',
+              heading: 'Instant skip & disconnect',
+              body: 'Leave any conversation immediately with one click on Skip or by pressing Esc to end the session right away.',
             },
           ],
         },
         privasi: {
           tabLabel: 'Privacy',
-          title: 'Zero-Log Privacy',
-          subtitle: 'Conversations live only while the session is active.',
+          title: 'Encrypted & Zero-Trace Privacy',
+          subtitle: 'Your chats are fully encrypted and exist only while the session is active.',
           points: [
             {
-              heading: 'No permanent message database',
-              body: 'Messages stay strictly in temporary memory and vanish the moment either person skips or closes the tab.',
+              heading: 'End-to-end encryption (ECDH P-256 & AES-GCM)',
+              body: 'Once matched, both browsers exchange fresh ephemeral keys to encrypt all messages, stickers, GIFs, and game moves end to end.',
             },
             {
-              heading: 'Anonymous browser ID',
-              body: 'A random local ID is used solely to enforce temporary cooldowns if a session is reported.',
+              heading: 'Zero storage & no trace',
+              body: 'There is no message history database. Everything vanishes the moment either person skips or closes the tab.',
+            },
+            {
+              heading: '100% anonymous, no identity',
+              body: 'No profiles, identity tracking, or conversation logs are ever tied to you.',
             },
           ],
         },
@@ -358,10 +368,12 @@ export const TRANSLATIONS = {
       waitingQueueTitle: 'Looking for someone...',
       waitingInviteDesc:
         'Share this room link or open it in a second browser tab to connect immediately.',
-      waitingQueueDesc: (country: string, nearest: boolean) =>
+      waitingQueueDesc: (_country: string, nearest: boolean) =>
         nearest
-          ? `Searching for the closest online user in ${country}.`
-          : `Matching you with a stranger in ${country} who is currently online.`,
+          ? 'Looking for locals nearby who are still wide awake to chat with.'
+          : "Casting a net across the whole internet universe to find one online soul who's just as bored.",
+      waitingGlobalDesc:
+        "Casting a net across the whole internet universe to find one online soul who's just as bored.",
       sameCountry: 'Same country',
       approxKm: (km: number) => `~${km} km`,
       wsConnecting: 'Connecting to Supabase Realtime...',

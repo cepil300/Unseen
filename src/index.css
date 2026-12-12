@@ -104,6 +104,118 @@
   animation: cursor-blink 0.9s step-end infinite;
 }
 
+@keyframes unseen-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes unseen-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.38));
+  }
+  50% {
+    filter: drop-shadow(0 0 11px rgba(0, 229, 255, 0.78));
+  }
+}
+
+@keyframes unseen-eye-blink {
+  0%, 38%, 44%, 76%, 86%, 100% {
+    transform: translate(0px, 0px) scaleY(1);
+  }
+  41% {
+    transform: translate(0px, 0px) scaleY(0.16);
+  }
+  79% {
+    transform: translate(1.2px, -0.4px) scaleY(0.75);
+  }
+  82% {
+    transform: translate(-1.2px, -0.4px) scaleY(0.75);
+  }
+}
+
+.animate-unseen-float {
+  animation: unseen-float 4s ease-in-out infinite;
+}
+
+.animate-unseen-glow {
+  animation: unseen-glow 3.2s ease-in-out infinite;
+}
+
+.animate-unseen-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: unseen-eye-blink 5.5s ease-in-out infinite;
+}
+
+@keyframes chat-radar-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.46);
+    opacity: 0;
+  }
+}
+
+@keyframes chat-bridge-flow {
+  from {
+    stroke-dashoffset: 25;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes chat-bridge-sweep {
+  0% {
+    stroke-dashoffset: 22;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -102;
+    opacity: 0;
+  }
+}
+
+@keyframes chat-frame-flash {
+  0% {
+    box-shadow: 0 0 0 1.5px #00E5FF, 0 0 16px 2px rgba(0, 229, 255, 0.85);
+  }
+  45% {
+    box-shadow: 0 0 0 1.5px #00E5FF, 0 0 10px 1px rgba(0, 229, 255, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.45), 0 0 4px 0 rgba(0, 229, 255, 0.14);
+  }
+}
+
+.animate-chat-radar-ring {
+  animation: chat-radar-ring 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-chat-bridge-flow {
+  animation: chat-bridge-flow 1.45s linear infinite;
+}
+
+.animate-chat-bridge-sweep {
+  animation: chat-bridge-sweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-chat-frame-flash {
+  animation: chat-frame-flash 1.35s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

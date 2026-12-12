@@ -726,8 +726,8 @@ function tryMatchQueue(): void {
   if (publicClients.length < 2) return;
 
   const now = Date.now();
-  // Prefer same-country / nearest matches first, then fall back to global match after 3s wait
-  let bestPair: { a: ClientSession; b: ClientSession; dist: number; priority: number } | null = null;
+  // Default: random worldwide match; when nearest is enabled, prioritize local & nearest first with 3s fallback
+  let bestPair: { a: ClientSession; b: ClientSession; tieBreaker: number; priority: number } | null = null;
 
   for (let i = 0; i < publicClients.length; i++) {
     const c1 = publicClients[i];
@@ -747,23 +747,24 @@ function tryMatchQueue(): void {
       const eitherNearest = c1.nearest || c2.nearest;
       const oldestWait = Math.max(now - (c1.queuedAt || now), now - (c2.queuedAt || now));
 
-      // Hold cross-country matching briefly (3s) so same-country users pair first
-      if (!sameCountry && oldestWait < 3000) {
-        continue;
+      if (eitherNearest) {
+        // Hold cross-country or very far matches briefly (3s) so local & nearest users pair first
+        if (!sameCountry && oldestWait < 3000) {
+          continue;
+        }
+        if (sameCountry && dist > 2500 && oldestWait < 3000) {
+          continue;
+        }
       }
 
-      // If someone requested nearest and the only same-country match is far (> 2500 km), hold briefly (3s)
-      if (sameCountry && eitherNearest && dist > 2500 && oldestWait < 3000) {
-        continue;
-      }
-
-      const priority = sameCountry ? (eitherNearest ? 0 : 1) : 2;
+      const priority = eitherNearest ? (sameCountry ? 0 : 2) : 1;
+      const tieBreaker = eitherNearest ? dist : Math.random();
       if (
         !bestPair ||
         priority < bestPair.priority ||
-        (priority === bestPair.priority && dist < bestPair.dist)
+        (priority === bestPair.priority && tieBreaker < bestPair.tieBreaker)
       ) {
-        bestPair = { a: c1, b: c2, dist, priority };
+        bestPair = { a: c1, b: c2, tieBreaker, priority };
       }
     }
   }

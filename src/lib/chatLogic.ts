@@ -178,6 +178,16 @@ export function computeDistanceKm(
   return Math.max(1, Math.round(haversineKm(getFallbackCoords(aCountry), getFallbackCoords(bCountry))));
 }
 
+export function symmetricPairScore(idA: string, idB: string): number {
+  const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 export function pickRandomPromptIndex(category: PromptCategory): number {
   const list = PROMPTS[category].id;
   return Math.floor(Math.random() * list.length);
