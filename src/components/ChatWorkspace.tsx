@@ -475,7 +475,7 @@ export function ChatWorkspace({
       </header>
 
       {/* Main Chat Canvas (Active Immediately on Start) */}
-      <div className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-2 sm:px-6 py-1 sm:py-2 grid grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-12 gap-5">
+      <div className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-2 sm:px-6 pt-1 sm:pt-2 pb-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-12 gap-5">
         <div
           className={`${
             activeGame ? 'lg:col-span-7' : 'lg:col-span-12 max-w-3xl mx-auto w-full'
@@ -735,9 +735,9 @@ export function ChatWorkspace({
             </div>
           )}
 
-          {(phase === 'matched' || phase === 'queued') && (
-            <div className="pb-2 sm:pb-3">
-              {phase === 'matched' && showTray && (
+          {phase === 'matched' && (showTray || showStickers) && (
+            <div className="pb-1 sm:pb-2">
+              {showTray && (
                 <GamePickerGrid
                   lang={lang}
                   onStartGame={(gt) => {
@@ -751,7 +751,7 @@ export function ChatWorkspace({
                 />
               )}
 
-              {phase === 'matched' && showStickers && (
+              {showStickers && (
                 <div className="mx-2 sm:mx-4 mb-2 px-3 sm:px-4 py-3 rounded-2xl bg-white/85 dark:bg-[#1A1A1A]">
                   <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div
@@ -913,70 +913,6 @@ export function ChatWorkspace({
                   )}
                 </div>
               )}
-
-              <form onSubmit={handleSend} className="px-2 sm:px-4 pt-1 flex items-center gap-1.5 sm:gap-2">
-                <button
-                  type="button"
-                  disabled={phase !== 'matched'}
-                  onClick={() => {
-                    setShowTray((v) => !v);
-                    setShowStickers(false);
-                  }}
-                  aria-label="Toggle games tray"
-                  aria-expanded={showTray}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
-                    showTray
-                      ? 'bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
-                      : 'bg-white/85 dark:bg-[#1A1A1A] text-[#666662] dark:text-[#A1A1AA] hover:bg-white dark:hover:bg-[#262626] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
-                  }`}
-                >
-                  <Gamepad2 className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  disabled={phase !== 'matched'}
-                  onClick={() => {
-                    setShowStickers((v) => !v);
-                    setShowTray(false);
-                  }}
-                  aria-label={c.stickersButton}
-                  aria-expanded={showStickers}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
-                    showStickers
-                      ? 'bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
-                      : 'bg-white/85 dark:bg-[#1A1A1A] text-[#666662] dark:text-[#A1A1AA] hover:bg-white dark:hover:bg-[#262626] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
-                  }`}
-                >
-                  <Sticker className="w-4 h-4" />
-                </button>
-
-                <input
-                  ref={inputRef}
-                  type="text"
-                  disabled={phase !== 'matched'}
-                  value={inputText}
-                  onChange={(e) => handleInputChange(e.target.value)}
-                  onFocus={() => {
-                    window.setTimeout(() => {
-                      messagesEndRef.current?.scrollIntoView({ block: 'end' });
-                    }, 150);
-                  }}
-                  maxLength={1000}
-                  placeholder={phase === 'matched' ? c.inputPlaceholder : c.searchingPlaceholder}
-                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-white dark:bg-[#1A1A1A] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] dark:placeholder:text-[#737373] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-55"
-                />
-
-                <button
-                  type="submit"
-                  disabled={phase !== 'matched' || !inputText.trim()}
-                  aria-label={c.send}
-                  className="min-h-[44px] min-w-[44px] px-3.5 sm:px-5 py-2.5 bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] hover:opacity-90 disabled:opacity-30 text-sm font-medium rounded-2xl transition-opacity inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default"
-                >
-                  <Send className="w-4 h-4" />
-                  <span className="hidden sm:inline">{c.send}</span>
-                </button>
-              </form>
             </div>
           )}
         </div>
@@ -996,6 +932,80 @@ export function ChatWorkspace({
           </div>
         )}
       </div>
+
+      {/* Permanent Dark Aurora Shimmer Chat Footer */}
+      {(phase === 'matched' || phase === 'queued') && (
+        <footer className="relative z-20 shrink-0 w-full overflow-hidden border-t border-black/10 dark:border-white/[0.08] bg-[#0B0D12]">
+          <div aria-hidden="true" className="aurora-footer-layer" />
+          <div className="relative z-10 max-w-6xl mx-auto px-2 sm:px-6 py-2.5 sm:py-3">
+            <div className={activeGame ? 'lg:w-[calc(58.333%-10px)]' : 'max-w-3xl mx-auto w-full'}>
+              <form onSubmit={handleSend} className="px-1 sm:px-2 flex items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  disabled={phase !== 'matched'}
+                  onClick={() => {
+                    setShowTray((v) => !v);
+                    setShowStickers(false);
+                  }}
+                  aria-label="Toggle games tray"
+                  aria-expanded={showTray}
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
+                    showTray
+                      ? 'bg-[#3B82F6]/25 text-[#93C5FD] ring-1 ring-[#3B82F6]/40 cursor-pointer'
+                      : 'bg-white/[0.08] text-[#A1A1AA] hover:bg-white/[0.14] hover:text-white cursor-pointer disabled:cursor-default'
+                  }`}
+                >
+                  <Gamepad2 className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={phase !== 'matched'}
+                  onClick={() => {
+                    setShowStickers((v) => !v);
+                    setShowTray(false);
+                  }}
+                  aria-label={c.stickersButton}
+                  aria-expanded={showStickers}
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
+                    showStickers
+                      ? 'bg-[#3B82F6]/25 text-[#93C5FD] ring-1 ring-[#3B82F6]/40 cursor-pointer'
+                      : 'bg-white/[0.08] text-[#A1A1AA] hover:bg-white/[0.14] hover:text-white cursor-pointer disabled:cursor-default'
+                  }`}
+                >
+                  <Sticker className="w-4 h-4" />
+                </button>
+
+                <input
+                  ref={inputRef}
+                  type="text"
+                  disabled={phase !== 'matched'}
+                  value={inputText}
+                  onChange={(e) => handleInputChange(e.target.value)}
+                  onFocus={() => {
+                    window.setTimeout(() => {
+                      messagesEndRef.current?.scrollIntoView({ block: 'end' });
+                    }, 150);
+                  }}
+                  maxLength={1000}
+                  placeholder={phase === 'matched' ? c.inputPlaceholder : c.searchingPlaceholder}
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-[#141822]/90 rounded-2xl text-[#F3F3F1] placeholder:text-[#7E8594] ring-1 ring-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#3B82F6] disabled:opacity-55"
+                />
+
+                <button
+                  type="submit"
+                  disabled={phase !== 'matched' || !inputText.trim()}
+                  aria-label={c.send}
+                  className="min-h-[44px] min-w-[44px] px-3.5 sm:px-5 py-2.5 bg-[#F3F3F1] text-[#0F0F0F] hover:opacity-90 disabled:opacity-30 text-sm font-medium rounded-2xl transition-opacity inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default"
+                >
+                  <Send className="w-4 h-4" />
+                  <span className="hidden sm:inline">{c.send}</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

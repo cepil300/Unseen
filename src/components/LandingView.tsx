@@ -167,28 +167,31 @@ export function LandingView({
         </div>
       </main>
 
-      {/* Quiet Single-Line Footer */}
-      <footer className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 text-xs text-[#666662] dark:text-[#A1A1AA]">
-        <div className="flex items-center gap-4">
+      {/* Permanent Dark Aurora Shimmer Footer */}
+      <footer className="relative w-full overflow-hidden border-t border-black/10 dark:border-white/[0.08] bg-[#0B0D12] text-[#A1A1AA]">
+        <div aria-hidden="true" className="aurora-footer-layer" />
+        <div className="relative z-10 w-full max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setActiveInfo('cara-kerja')}
+              className="md:hidden hover:text-white transition-colors cursor-pointer"
+            >
+              {copy.nav.howItWorks}
+            </button>
+            <span className="hidden md:inline">{copy.landing.footerNote}</span>
+          </div>
+
           <button
             type="button"
-            onClick={() => setActiveInfo('cara-kerja')}
-            className="md:hidden hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors cursor-pointer"
+            onClick={onToggleDark}
+            aria-label={darkMode ? copy.landing.light : copy.landing.dark}
+            className="min-h-[36px] px-3 py-1 rounded-xl hover:bg-white/10 text-[#F3F3F1] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {copy.nav.howItWorks}
+            {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            <span>{darkMode ? copy.landing.light : copy.landing.dark}</span>
           </button>
-          <span className="hidden md:inline">{copy.landing.footerNote}</span>
         </div>
-
-        <button
-          type="button"
-          onClick={onToggleDark}
-          aria-label={darkMode ? copy.landing.light : copy.landing.dark}
-          className="min-h-[36px] px-3 py-1 rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#1A1A1A] text-[#111111] dark:text-[#F3F3F1] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          <span>{darkMode ? copy.landing.light : copy.landing.dark}</span>
-        </button>
       </footer>
 
       {/* Borderless Floating Info Sheet Modal */}

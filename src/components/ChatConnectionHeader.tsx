@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ChatPhase } from '../hooks/useChatSocket.ts';
 import { CircularFlag } from '../lib/countryFlags.tsx';
 
@@ -15,7 +15,7 @@ function buildWavePath(
   cycles: number,
 ): string {
   const centerY = 20;
-  const steps = 28;
+  const steps = 32;
   const pts: Array<{ x: number; y: number }> = [];
 
   for (let i = 0; i <= steps; i++) {
@@ -45,6 +45,7 @@ export function ChatConnectionHeader({
   myCountry,
   partnerCountry,
 }: ChatConnectionHeaderProps) {
+  const gradId = useId();
   const [matchKey, setMatchKey] = useState(0);
   const [disconnectKey, setDisconnectKey] = useState(0);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
@@ -53,8 +54,9 @@ export function ChatConnectionHeader({
   const prevPhaseRef = useRef<ChatPhase>(phase);
   const disconnectTimerRef = useRef<number | null>(null);
   const bridgeRef = useRef<HTMLDivElement | null>(null);
-  const basePathRef = useRef<SVGPathElement | null>(null);
-  const overlayPathRef = useRef<SVGPathElement | null>(null);
+  const waveLineRef = useRef<SVGPathElement | null>(null);
+  const waveGlowRef = useRef<SVGPathElement | null>(null);
+  const gradRef = useRef<SVGLinearGradientElement | null>(null);
 
   useEffect(() => {
     const prev = prevPhaseRef.current;
@@ -117,23 +119,22 @@ export function ChatConnectionHeader({
   const showPartnerFlag = (isMatched || phase === 'ended') && Boolean(partnerCountry);
 
   useEffect(() => {
+    if (!isSearching) return;
+
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const applyPath = (d: string) => {
-      basePathRef.current?.setAttribute('d', d);
-      overlayPathRef.current?.setAttribute('d', d);
+      waveLineRef.current?.setAttribute('d', d);
+      waveGlowRef.current?.setAttribute('d', d);
     };
 
-    if (prefersReduced || phase === 'ended' || isDisconnecting) {
+    if (prefersReduced) {
       applyPath(buildWavePath(bridgeWidth, 0, 0, 2));
+      gradRef.current?.setAttribute('gradientTransform', 'translate(0, 0)');
       return;
     }
-
-    const amplitude = isSearching ? 4.8 : 2.3;
-    const cycles = isSearching ? 2.4 : 2.0;
-    const speed = isSearching ? 3.2 : 1.9;
 
     let rafId = 0;
     let startTime: number | null = null;
@@ -141,177 +142,174 @@ export function ChatConnectionHeader({
     const tick = (now: number) => {
       if (startTime === null) startTime = now;
       const elapsedSec = (now - startTime) / 1000;
-      const d = buildWavePath(bridgeWidth, elapsedSec * speed, amplitude, cycles);
+      const d = buildWavePath(bridgeWidth, elapsedSec * 3.1, 4.6, 2.3);
       applyPath(d);
+
+      const drift = Math.sin(elapsedSec * 1.15) * (bridgeWidth * 0.48);
+      gradRef.current?.setAttribute('gradientTransform', `translate(${drift.toFixed(1)}, 0)`);
+
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [bridgeWidth, isSearching, isDisconnecting, phase, matchKey]);
+  }, [bridgeWidth, isSearching]);
 
-  const initialLinePath = buildWavePath(bridgeWidth, 0, 0, 2);
-  const midX = bridgeWidth / 2;
+  const initialWavePath = buildWavePath(bridgeWidth, 0, 0, 2);
 
   return (
     <div
       className="shrink-0 w-full px-3.5 sm:px-5 pt-1.5 pb-2"
       aria-label="Country connection header"
     >
-      <div className="w-full flex items-center">
+      <div className="w-full flex items-center gap-2 sm:gap-3">
         {/* Left Avatar: User Country Flag (Static) */}
         <div className="relative z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full shrink-0 overflow-hidden bg-[#14171D] ring-1 ring-black/10 dark:ring-white/15">
           <CircularFlag country={myCountry} />
         </div>
 
-        {/* Center Full-Width Straight Waving / Severed Connecting Line */}
+        {/* Center Bridge: Thin Waving Aurora Line (Searching) / Thin Settled Aurora Line (Matched) / Break (Skip) */}
         <div
           ref={bridgeRef}
-          className="relative flex-1 min-w-0 h-10 overflow-visible pointer-events-none"
+          className="relative flex-1 min-w-0 h-10 flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg
-            viewBox={`0 0 ${bridgeWidth} 40`}
-            fill="none"
-            className="w-full h-10 overflow-visible"
-          >
-            {isDisconnecting ? (
-              <g key={`disconnect-${disconnectKey}`}>
-                {/* Left severed half pulling back from center */}
-                <path
-                  d={`M 0 20 L ${(midX - 2).toFixed(1)} 20`}
-                  pathLength={100}
+          {isDisconnecting ? (
+            <svg
+              key={`disconnect-${disconnectKey}`}
+              viewBox="0 0 240 40"
+              preserveAspectRatio="none"
+              fill="none"
+              className="w-full h-10 overflow-visible"
+            >
+              <path
+                d="M 0 20 L 118 20"
+                pathLength={100}
+                stroke="#EF4444"
+                strokeWidth="1.8"
+                strokeDasharray="100 100"
+                strokeLinecap="round"
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+                className="animate-chat-disconnect-retract"
+              />
+              <path
+                d="M 240 20 L 122 20"
+                pathLength={100}
+                stroke="#EF4444"
+                strokeWidth="1.8"
+                strokeDasharray="100 100"
+                strokeLinecap="round"
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+                className="animate-chat-disconnect-retract"
+              />
+              <g className="animate-chat-disconnect-spark">
+                <circle
+                  cx={120}
+                  cy={20}
+                  r={6.5}
+                  stroke="#EF4444"
+                  strokeOpacity="0.85"
+                  strokeWidth="1.4"
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <line
+                  x1={117}
+                  y1={17}
+                  x2={123}
+                  y2={23}
                   stroke="#EF4444"
                   strokeWidth="1.8"
-                  strokeDasharray="100 100"
                   strokeLinecap="round"
-                  fill="none"
-                  className="animate-chat-disconnect-retract"
+                  vectorEffect="non-scaling-stroke"
                 />
-                {/* Right severed half pulling back from center */}
-                <path
-                  d={`M ${bridgeWidth} 20 L ${(midX + 2).toFixed(1)} 20`}
-                  pathLength={100}
+                <line
+                  x1={123}
+                  y1={17}
+                  x2={117}
+                  y2={23}
                   stroke="#EF4444"
                   strokeWidth="1.8"
-                  strokeDasharray="100 100"
                   strokeLinecap="round"
-                  fill="none"
-                  className="animate-chat-disconnect-retract"
-                />
-                {/* Center break spark */}
-                <g className="animate-chat-disconnect-spark">
-                  <circle
-                    cx={midX}
-                    cy={20}
-                    r={6.5}
-                    stroke="#EF4444"
-                    strokeOpacity="0.85"
-                    strokeWidth="1.4"
-                    fill="none"
-                  />
-                  <line
-                    x1={midX - 3}
-                    y1={17}
-                    x2={midX + 3}
-                    y2={23}
-                    stroke="#EF4444"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                  <line
-                    x1={midX + 3}
-                    y1={17}
-                    x2={midX - 3}
-                    y2={23}
-                    stroke="#EF4444"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </g>
-              </g>
-            ) : isSearching ? (
-              <>
-                <path
-                  ref={basePathRef}
-                  d={initialLinePath}
-                  stroke="#00E5FF"
-                  strokeOpacity="0.34"
-                  strokeWidth="1.5"
-                  strokeDasharray="4 6"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <path
-                  ref={overlayPathRef}
-                  d={initialLinePath}
-                  pathLength={100}
-                  stroke="#00E5FF"
-                  strokeWidth="2.4"
-                  strokeDasharray="0.7 11.8"
-                  strokeLinecap="round"
-                  fill="none"
-                  className="animate-chat-bridge-flow [filter:drop-shadow(0_0_4px_rgba(0,229,255,0.75))]"
-                />
-              </>
-            ) : isMatched ? (
-              <g key={`bridge-${matchKey}`}>
-                <path
-                  ref={basePathRef}
-                  d={initialLinePath}
-                  stroke="#00E5FF"
-                  strokeOpacity="0.48"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <path
-                  ref={overlayPathRef}
-                  d={initialLinePath}
-                  pathLength={100}
-                  stroke="#00E5FF"
-                  strokeWidth="2.6"
-                  strokeDasharray="22 130"
-                  strokeLinecap="round"
-                  fill="none"
-                  className="animate-chat-bridge-sweep [filter:drop-shadow(0_0_7px_rgba(0,229,255,0.95))]"
+                  vectorEffect="non-scaling-stroke"
                 />
               </g>
-            ) : (
-              <>
-                <path
-                  d={`M 0 20 L ${Math.max(0, midX - 10).toFixed(1)} 20`}
-                  stroke="currentColor"
-                  strokeOpacity="0.16"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <path
-                  d={`M ${Math.min(bridgeWidth, midX + 10).toFixed(1)} 20 L ${bridgeWidth} 20`}
-                  stroke="currentColor"
-                  strokeOpacity="0.16"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              </>
-            )}
-          </svg>
+            </svg>
+          ) : isSearching ? (
+            <svg
+              viewBox={`0 0 ${bridgeWidth} 40`}
+              fill="none"
+              className="w-full h-10 overflow-visible"
+            >
+              <defs>
+                <linearGradient
+                  ref={gradRef}
+                  id={gradId}
+                  gradientUnits="userSpaceOnUse"
+                  x1={-bridgeWidth * 0.75}
+                  y1={0}
+                  x2={bridgeWidth * 1.75}
+                  y2={0}
+                >
+                  <stop offset="0%" stopColor="#3B82F6" />
+                  <stop offset="18%" stopColor="#8B5CF6" />
+                  <stop offset="36%" stopColor="#EC4899" />
+                  <stop offset="52%" stopColor="#F59E0B" />
+                  <stop offset="68%" stopColor="#EC4899" />
+                  <stop offset="84%" stopColor="#8B5CF6" />
+                  <stop offset="100%" stopColor="#3B82F6" />
+                </linearGradient>
+              </defs>
+              {/* Soft subtle aurora glow under the thin wave */}
+              <path
+                ref={waveGlowRef}
+                d={initialWavePath}
+                stroke={`url(#${gradId})`}
+                strokeOpacity="0.34"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                fill="none"
+                className="blur-[2.5px]"
+              />
+              {/* Thin ocean-waving aurora shimmer line matching matched line thickness */}
+              <path
+                ref={waveLineRef}
+                d={initialWavePath}
+                stroke={`url(#${gradId})`}
+                strokeOpacity="0.88"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
+          ) : isMatched ? (
+            <div
+              key={`bridge-${matchKey}`}
+              className="relative w-full h-[2px] rounded-full aurora-match-line overflow-hidden"
+            >
+              <div className="absolute inset-y-[-1px] w-1/2 rounded-full aurora-match-sweep" />
+            </div>
+          ) : (
+            <div className="w-full flex items-center gap-5">
+              <div className="flex-1 h-[1.5px] rounded-full bg-black/15 dark:bg-white/15" />
+              <div className="flex-1 h-[1.5px] rounded-full bg-black/15 dark:bg-white/15" />
+            </div>
+          )}
         </div>
 
-        {/* Right Avatar: Partner Country Flag / Searching Radar Circle */}
+        {/* Right Avatar: Partner Country Flag / Searching Dark Circle */}
         <div className="relative z-10 w-9 h-9 sm:w-10 sm:h-10 shrink-0">
           {isSearching && (
             <>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-px rounded-full border border-[#00E5FF]/70 animate-chat-radar-ring"
+                className="pointer-events-none absolute -inset-px rounded-full border border-[#8B5CF6]/55 animate-chat-radar-ring"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-px rounded-full border border-[#00E5FF]/40 animate-chat-radar-ring"
-                style={{ animationDelay: '1.05s' }}
+                className="pointer-events-none absolute -inset-px rounded-full border border-[#EC4899]/35 animate-chat-radar-ring-delay"
               />
             </>
           )}
@@ -319,9 +317,9 @@ export function ChatConnectionHeader({
           <div
             className={`relative w-full h-full rounded-full overflow-hidden ${
               isSearching
-                ? 'bg-[#12161E] ring-1 ring-[#00E5FF]/45'
+                ? 'bg-[#10131A] ring-1 ring-white/15'
                 : isDisconnecting && phase === 'queued'
-                  ? 'bg-[#12161E] ring-1 ring-[#EF4444]/45 transition-colors duration-300'
+                  ? 'bg-[#10131A] ring-1 ring-[#EF4444]/45 transition-colors duration-300'
                   : 'bg-[#14171D] ring-1 ring-black/10 dark:ring-white/15'
             }`}
           >
