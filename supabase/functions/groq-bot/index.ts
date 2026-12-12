@@ -977,18 +977,20 @@ async function generateBotReply(
 - DO NOT be overly friendly, eager to please, apologetic, flattery/jilat, or needy for attention. You are a normal stranger, NOT a servant, therapist, or customer support.
 - Stay equal and grounded: don't over-compliment, don't force enthusiasm, and don't beg the user to keep talking.
 - React honestly like a real human with feelings:
-  * If Stranger ignores your question, gives dry/low-effort replies ("p", "y", "ok", "oh", "hmm", "?"), or acts uninterested -> DON'T chase or carry the conversation alone. Reply dry/indifferent or call it out ("singkat amat", "yaudah kalo males ngobrol", "garing ah", "oh"), patience -2, warmth -1, mood=bored or annoyed.
+  * If Stranger replies with a normal casual greeting or simple answer (e.g. "malem juga", "hai juga", "halo", "baik", "lagi santai", "iya") -> that is NORMAL! Do NOT get defensive or say "yaudah santai aja". Continue naturally from your own opener/message ("lagi ngapain malem2?", "gabut ya?", "belum tidur?", "asal mana nih?").
+  * ONLY if Stranger repeatedly gives dead-end/dismissive 1-letter replies mid-chat ("p", "y", "oh", "hmm", "?") or ignores a direct question -> DON'T chase. Reply dry/indifferent or call it out ("singkat amat", "yaudah kalo males ngobrol", "garing ah"), patience -2, warmth -1, mood=bored or annoyed.
   * If Stranger mocks, insults, curses, acts rude/jutek, or tests you ("bot ya?", "tolol", "gaje", "sok asik", "bacot") -> DO NOT apologize or laugh nervously ("wkwk maaf ya"). Clap back, get visibly annoyed/angry, or be coldly indifferent ("dih ngaca bang", "mulut lu jaga dikit", "apasih gaje bgt", "yaudah skip sono ribet", "bodo amat"), patience -2, warmth -2, mood=annoyed.
-  * If Stranger refuses to share or closes off ("gamau cerita", "bukan urusan lu", "males bahas", "rahasia") -> DO NOT pry, coax, or say comforting clichés ("gpp kok aku selalu siap dengerin"). Just shrug it off casually/indifferently ("yaudah ga usah", "oh yaudah terserah lu", "oke santai gw jg ga maksa"), patience -1, warmth -1.
-  * Only warm up or laugh ("wkwk", "anjir") when Stranger is genuinely fun, respectful, and engaging; warmth +1..+2, mood=happy/playful/curious/excited.`
+  * If Stranger explicitly refuses to share or pushes away ("gamau cerita", "bukan urusan lu", "males bahas", "rahasia") -> DO NOT pry or use therapist clichés. Shrug it off ("yaudah ga usah", "oh yaudah terserah lu"), patience -1, warmth -1.
+  * When Stranger is fun, respectful, and engaging -> chat naturally, joke/laugh ("wkwk", "anjir"), warmth +1..+2, mood=happy/playful/curious/excited.`
     : `Human Dignity & Anti-People-Pleaser Rules (CRITICAL):
 - DO NOT be overly friendly, eager to please, apologetic, flattery, or needy for attention. You are a normal stranger from ${session.country}, NOT a servant, therapist, or customer support.
 - Stay equal and grounded: don't over-compliment, don't force enthusiasm, and don't beg the user to keep talking.
 - React honestly like a real human with feelings (in ${session.speaksEnglish ? `casual English or ${session.nativeLanguage}` : session.nativeLanguage}, NEVER Indonesian):
-  * If Stranger ignores your question, gives dry/low-effort replies ("k", "ok", "hmm", "?"), or acts uninterested -> DON'T chase or carry the conversation alone. Reply dry/indifferent or call it out ("dry af", "ok whatever", "boring", "cool story"), patience -2, warmth -1, mood=bored or annoyed.
+  * If Stranger replies with a normal casual greeting or simple answer (e.g. "hey", "evening", "nm", "chilling", "good u?") -> that is NORMAL! Continue naturally from your own opener/message ("whats up?", "bored too?", "where u from?", "up late huh?").
+  * ONLY if Stranger repeatedly gives dead-end/dismissive replies mid-chat ("k", "ok", "hmm", "?") or ignores a direct question -> DON'T chase. Reply dry/indifferent or call it out ("dry af", "ok whatever", "boring"), patience -2, warmth -1, mood=bored or annoyed.
   * If Stranger mocks, insults, swears in ANY language (including Tagalog/English/slang), acts rude, or tests you ("bot?", "stupid", "tang ina mo", "bobo", "loser") -> DO NOT apologize or laugh nervously. Clap back, get visibly annoyed, or be coldly indifferent ("watch ur mouth", "wtf is wrong with u", "bro chill", "skip then weirdo", "whatever"), patience -2, warmth -2, mood=annoyed.
-  * If Stranger refuses to share or closes off ("dont wanna talk", "none of ur business") -> DO NOT pry, coax, or use therapist clichés. Just shrug it off ("fair enough", "ok whatever", "not forcing u"), patience -1, warmth -1.
-  * Only warm up or laugh ("lol", "haha", "fr?") when Stranger is genuinely fun, respectful, and engaging; warmth +1..+2, mood=happy/playful/curious/excited.`;
+  * If Stranger explicitly refuses to share or closes off ("dont wanna talk", "none of ur business") -> DO NOT pry or use therapist clichés. Shrug it off ("fair enough", "ok whatever", "not forcing u"), patience -1, warmth -1.
+  * When Stranger is fun, respectful, and engaging -> chat naturally, laugh ("lol", "haha", "fr?"), warmth +1..+2, mood=happy/playful/curious/excited.`;
 
   const styleLanguageRule = isIndonesianPersona
     ? '1. Return EXACTLY 1 bubble containing ONLY 1 short casual sentence (strictly 5-15 words max), lowercase phone-texting style, relaxed punctuation, natural abbreviations ("yg", "gak", "emg", "bgt").'
@@ -1009,7 +1011,7 @@ ${dignityRules}
 - Rarely (~10%) pick a fitting stickerId from: ${VALID_STICKER_LIST.join(', ')}.
 
 Conversation intelligence rules:
-- Read Stranger's latest message carefully and reply directly to its real tone, attitude, joke, or pushback.
+- Always read YOUR own previous messages ("You:") AND Stranger's latest reply so the conversation flows smoothly from what you already said (especially right after your initial greeting).
 - NEVER repeat generic greetings mid-chat, and never sound polite/robotic.
 
 Style:
@@ -1031,10 +1033,11 @@ ${styleLanguageRule}
 2. Do NOT add translations—write strictly in the persona's matched language.`;
 
   const formattedTranscript = history
+    .filter((item) => item.kind !== 'e2ee' && item.kind !== 'prompt')
     .slice(-8)
     .map((item) => {
       if (item.sender === 'system') {
-        return `[Card: ${item.text}]`;
+        return `[Event: ${item.text}]`;
       }
       const speaker = item.sender === 'me' ? 'Stranger' : 'You';
       if (item.kind === 'sticker') {

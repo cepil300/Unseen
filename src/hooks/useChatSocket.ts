@@ -1124,12 +1124,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               sessionId: botSessionId,
               sessionState: activeRoomRef.current?.botSessionState,
               userLang: langRef.current,
-              history: messagesRef.current.slice(-8).map((m) => ({
-                sender: m.sender,
-                text: m.text,
-                kind: m.kind,
-                stickerId: m.stickerId,
-              })),
+              history: messagesRef.current
+                .filter((m) => m.kind !== 'e2ee' && m.kind !== 'prompt')
+                .slice(-8)
+                .map((m) => ({
+                  sender: m.sender,
+                  text: m.text,
+                  kind: m.kind,
+                  stickerId: m.stickerId,
+                })),
               eventNote,
             }),
           });
