@@ -858,8 +858,8 @@ function createBotSession(
 ) {
   cleanupExpiredSessions();
 
-  // 75% Indonesia, 25% various other countries
-  const isIndonesia = Math.random() < 0.75;
+  // 20% Indonesia, 80% various other countries
+  const isIndonesia = Math.random() < 0.2;
   const template = isIndonesia ? INDONESIA_PERSONAS : pickRandom(INTERNATIONAL_PERSONAS);
   const city = pickRandom(template.cities);
   const speaksEnglish = Math.random() < template.englishFluencyChance;
