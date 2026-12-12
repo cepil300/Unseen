@@ -12,7 +12,8 @@ export const TRANSLATIONS = {
     landing: {
       headlineTop: 'Dua orang asing.',
       headlineBottom: 'Satu obrolan.',
-      subtitle: 'Sampaikan isi pikiranmu tanpa mengungkap siapa dirimu. Obrolan instan, privat, dan anonim',
+      subtitle:
+        'Obrolan anonim instan dengan orang asing di seluruh dunia. Tanpa akun, tanpa pelacakan, dan tanpa pesan tersimpan, murni percakapan real-time.',
       countryLabel: 'Negara otomatis',
       nearestLabel: 'Terdekat',
       nearestHintExact: 'Lokasi terdeteksi · Mencari pengguna terdekat',
@@ -119,7 +120,7 @@ export const TRANSLATIONS = {
       waitingQueueDesc: (country: string, nearest: boolean) =>
         nearest
           ? `Mencari pengguna terdekat di ${country} yang sedang online.`
-          : `Menghubungkan kamu dengan orang asing dari ${country} yang sedang online.`,
+          : 'Lagi nyariin warga lokal yang masih melek buat diajak ngobrol',
       sameCountry: 'Negara sama',
       approxKm: (km: number) => `~${km} km`,
       wsConnecting: 'Menghubungkan ke Supabase Realtime...',
@@ -144,6 +145,13 @@ export const TRANSLATIONS = {
       send: 'Kirim',
       stickersButton: 'Stiker',
       stickerPickerTitle: 'Kirim Stiker',
+      mediaTabs: {
+        sticker: 'Stiker',
+        emoji: 'Emot',
+        gif: 'GIF',
+      },
+      gifSearchPlaceholder: 'Cari GIF (mis. ketawa, kaget, love)...',
+      gifEmpty: 'GIF tidak ditemukan.',
       promptLabels: {
         icebreaker: 'Pertanyaan Pembuka',
         would_you_rather: 'Would You Rather',
@@ -240,7 +248,8 @@ export const TRANSLATIONS = {
     landing: {
       headlineTop: 'Two strangers.',
       headlineBottom: 'One chat.',
-      subtitle: 'Say what’s on your mind without revealing who you are. Instant, private, and anonymous conversations',
+      subtitle:
+        'Instant anonymous chat with strangers worldwide. No accounts, no tracking, and zero stored messages just pure, real-time conversations.',
       countryLabel: 'Automatic country',
       nearestLabel: 'Nearest',
       nearestHintExact: 'Location active · Matching nearest users first',
@@ -372,6 +381,13 @@ export const TRANSLATIONS = {
       send: 'Send',
       stickersButton: 'Stickers',
       stickerPickerTitle: 'Send Sticker',
+      mediaTabs: {
+        sticker: 'Stickers',
+        emoji: 'Emoji',
+        gif: 'GIF',
+      },
+      gifSearchPlaceholder: 'Search GIFs (e.g. laugh, wow, love)...',
+      gifEmpty: 'No GIFs found.',
       promptLabels: {
         icebreaker: 'Opening Question',
         would_you_rather: 'Would You Rather',

@@ -13,8 +13,9 @@ export interface ChatMessage {
   sender: 'me' | 'stranger' | 'system';
   text: string;
   timestamp: number;
-  kind?: 'text' | 'prompt' | 'socials_reveal' | 'warning' | 'sticker';
+  kind?: 'text' | 'prompt' | 'socials_reveal' | 'warning' | 'sticker' | 'gif';
   stickerId?: string;
+  gifId?: string;
   promptCategory?: PromptCategory;
   socialsData?: {
     mySocial: string;
@@ -119,6 +120,7 @@ export type ClientEvent =
   | { type: 'leave_queue' }
   | { type: 'send_message'; payload: { text: string } }
   | { type: 'send_sticker'; payload: { stickerId: string } }
+  | { type: 'send_gif'; payload: { gifId: string } }
   | { type: 'typing'; payload: { isTyping: boolean } }
   | { type: 'send_prompt'; payload: { category: PromptCategory } }
   | { type: 'start_game'; payload: { gameType: GameType } }

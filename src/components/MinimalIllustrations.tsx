@@ -29,7 +29,7 @@ export function HeroChatIllustration() {
       <path
         d="M72 24 C72 17 77 13 85 13 H102 C109 13 114 17 114 24 C114 31 109 35 102 35 H85 L77 41 L79 34 C74 32 72 28 72 24 Z"
         fill="#FAFAFA"
-        className="dark:fill-[#0B0B0B]"
+        className="dark:fill-[#0F0F0F]"
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinejoin="round"
@@ -56,7 +56,7 @@ export function HeroChatIllustration() {
       <path
         d="M110 34 C110 28 115 24 122 24 H140 C147 24 152 28 152 34 C152 40 147 44 140 44 H134 L137 51 L128 44 H122 C115 44 110 40 110 34 Z"
         fill="#FAFAFA"
-        className="dark:fill-[#0B0B0B]"
+        className="dark:fill-[#0F0F0F]"
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinejoin="round"
@@ -86,15 +86,16 @@ export function SearchingIllustration() {
       aria-hidden="true"
       className="w-32 h-auto mx-auto text-[#111111] dark:text-[#F3F3F1]"
     >
-      {/* Calm concentric signal waves */}
+      {/* Calm concentric signal waves: dashed ring spins clockwise */}
       <circle
         cx="70"
         cy="44"
         r="34"
         stroke="currentColor"
-        strokeOpacity="0.12"
+        strokeOpacity="0.18"
         strokeWidth="1.5"
         strokeDasharray="4 4"
+        className="animate-orbit-cw"
       />
       <circle
         cx="70"
@@ -107,8 +108,8 @@ export function SearchingIllustration() {
       {/* Paper plane / messenger silhouette */}
       <path
         d="M47 45 L88 29 L76 62 L67 49 L47 45 Z"
-        fill="#FAFAFA"
-        className="dark:fill-[#0B0B0B]"
+        fill="#E5E8EF"
+        className="dark:fill-[#0F0F0F]"
         stroke="currentColor"
         strokeWidth="1.9"
         strokeLinejoin="round"
@@ -119,8 +120,11 @@ export function SearchingIllustration() {
         strokeWidth="1.7"
         strokeLinecap="round"
       />
-      {/* Subtle accent beacon dot */}
-      <circle cx="96" cy="24" r="3" className="fill-[#2563EB] dark:fill-[#60A5FA]" />
+      {/* Accent beacon dot orbits counter-clockwise around the center */}
+      <g className="animate-orbit-ccw">
+        <circle cx="70" cy="44" r="34" stroke="transparent" strokeWidth="0.1" />
+        <circle cx="96" cy="24" r="3" className="fill-[#2563EB] dark:fill-[#60A5FA]" />
+      </g>
     </svg>
   );
 }

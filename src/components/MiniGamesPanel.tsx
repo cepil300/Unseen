@@ -125,15 +125,15 @@ export function MiniGamesPanel({
   const c4WinCells = game.type === 'connect4' ? getConnect4WinningCells(game.grid) : null;
 
   return (
-    <div className="bg-white/90 dark:bg-[#141412] rounded-2xl p-3 sm:p-5">
-      <div className="flex items-center justify-between gap-2 sm:gap-4 pb-2 mb-2.5 sm:pb-3 sm:mb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
+    <div className="bg-white/90 dark:bg-[#1A1A1A] rounded-2xl p-3 sm:p-5">
+      <div className="flex items-center justify-between gap-2 sm:gap-4 pb-2 mb-2.5 sm:pb-3 sm:mb-4 border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="min-w-0">
           <h3 className="font-display text-sm sm:text-base font-semibold text-[#111111] dark:text-[#F3F3F1] truncate">
             {gCopy.titles[game.type]}
           </h3>
 
           {game.type === 'tictactoe' && (
-            <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#969690] mt-0.5 leading-snug flex flex-wrap items-center gap-x-1">
+            <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] mt-0.5 leading-snug flex flex-wrap items-center gap-x-1">
               <span>{gCopy.you}:</span>
               <span
                 className={`inline-flex items-center gap-0.5 font-semibold ${
@@ -170,7 +170,7 @@ export function MiniGamesPanel({
           )}
 
           {game.type === 'connect4' && (
-            <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#969690] mt-0.5 leading-snug flex flex-wrap items-center gap-x-1.5">
+            <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] mt-0.5 leading-snug flex flex-wrap items-center gap-x-1.5">
               <span className="inline-flex items-center gap-1">
                 <span>{gCopy.c4Piece}:</span>
                 <span
@@ -211,7 +211,7 @@ export function MiniGamesPanel({
           )}
 
           {game.type === 'rps' && (
-            <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#969690] mt-0.5 font-mono leading-snug tabular-nums">
+            <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] mt-0.5 font-mono leading-snug tabular-nums">
               {gCopy.rpsScore(game.round, game.myScore, game.partnerScore)}
             </p>
           )}
@@ -222,7 +222,7 @@ export function MiniGamesPanel({
             type="button"
             onClick={onRematch}
             disabled={disabled}
-            className="min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#111111] dark:text-[#F3F3F1] bg-[#E5E8EF]/80 dark:bg-[#1F1F1C] hover:bg-[#D7DCE6] dark:hover:bg-[#292925] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+            className="min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#111111] dark:text-[#F3F3F1] bg-[#E5E8EF]/80 dark:bg-[#262626] hover:bg-[#D7DCE6] dark:hover:bg-[#303030] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{gCopy.rematch}</span>
@@ -231,7 +231,7 @@ export function MiniGamesPanel({
             type="button"
             onClick={onClose}
             aria-label="Close game"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1] rounded-xl hover:bg-[#E5E8EF]/80 dark:hover:bg-[#1F1F1C] transition-colors shrink-0 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1] rounded-xl hover:bg-[#E5E8EF]/80 dark:hover:bg-[#262626] transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -259,12 +259,12 @@ export function MiniGamesPanel({
                         ? 'bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] ring-2 ring-[#2563EB]/75 dark:ring-[#60A5FA]/75'
                         : 'bg-[#111111]/15 dark:bg-[#F3F3F1]/20 text-[#111111] dark:text-[#F3F3F1] ring-2 ring-[#111111]/65 dark:ring-[#F3F3F1]/65'
                       : cell === 'X'
-                        ? `bg-[#111111]/8 dark:bg-[#F3F3F1]/10 text-[#111111] dark:text-[#F3F3F1] ${dimOnFinish ? 'opacity-45' : ''}`
+                        ? `bg-[#111111]/8 dark:bg-[#262626] text-[#111111] dark:text-[#F3F3F1] ${dimOnFinish ? 'opacity-45' : ''}`
                         : cell === 'O'
                           ? `bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA] ${dimOnFinish ? 'opacity-45' : ''}`
                           : canPlay
-                            ? 'bg-[#E5E8EF]/75 dark:bg-[#0B0B0B] hover:bg-[#DCE1EB] dark:hover:bg-[#1C1C19] active:scale-[0.97] cursor-pointer'
-                            : 'bg-[#E5E8EF]/45 dark:bg-[#0B0B0B]/70 opacity-65'
+                            ? 'bg-[#E5E8EF]/75 dark:bg-[#0F0F0F] hover:bg-[#DCE1EB] dark:hover:bg-[#222222] active:scale-[0.97] cursor-pointer'
+                            : 'bg-[#E5E8EF]/45 dark:bg-[#0F0F0F]/70 opacity-65'
                   }`}
                 >
                   {cell === 'X' && <X className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.35]" />}
@@ -278,7 +278,7 @@ export function MiniGamesPanel({
               type="button"
               onClick={onRematch}
               disabled={disabled}
-              className="mt-2.5 sm:mt-4 min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+              className="mt-2.5 sm:mt-4 min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
             >
               {gCopy.newRound}
             </button>
@@ -301,8 +301,8 @@ export function MiniGamesPanel({
                   onClick={() => onConnect4Move(col)}
                   className={`h-7 sm:h-9 rounded-lg transition-colors flex items-center justify-center touch-manipulation select-none ${
                     canDrop
-                      ? 'bg-[#E5E8EF]/80 dark:bg-[#1F1F1C] hover:bg-[#111111] hover:text-white dark:hover:bg-[#F3F3F1] dark:hover:text-[#0B0B0B] active:scale-95 text-[#111111] dark:text-[#F3F3F1] cursor-pointer'
-                      : 'text-[#8C8C86] opacity-25 cursor-default'
+                      ? 'bg-[#E5E8EF]/80 dark:bg-[#262626] hover:bg-[#111111] hover:text-white dark:hover:bg-[#F3F3F1] dark:hover:text-[#0F0F0F] active:scale-95 text-[#111111] dark:text-[#F3F3F1] cursor-pointer'
+                      : 'text-[#8C8C86] dark:text-[#737373] opacity-25 cursor-default'
                   }`}
                   aria-label={`Column ${col + 1}`}
                 >
@@ -312,7 +312,7 @@ export function MiniGamesPanel({
             })}
           </div>
 
-          <div className="w-[min(220px,64vw)] sm:w-[310px] aspect-[7/6] grid grid-cols-7 grid-rows-6 gap-1 sm:gap-1.5 p-1.5 sm:p-2.5 rounded-2xl bg-[#E5E8EF] dark:bg-[#1F1F1C]">
+          <div className="w-[min(220px,64vw)] sm:w-[310px] aspect-[7/6] grid grid-cols-7 grid-rows-6 gap-1 sm:gap-1.5 p-1.5 sm:p-2.5 rounded-2xl bg-[#E5E8EF] dark:bg-[#262626]">
             {game.grid.map((row, rIdx) =>
               row.map((cell, cIdx) => {
                 const key = `${rIdx}-${cIdx}`;
@@ -337,14 +337,14 @@ export function MiniGamesPanel({
                         ? 'bg-[#111111] dark:bg-[#F3F3F1]'
                         : cell === 'Y'
                           ? 'bg-[#2563EB] dark:bg-[#60A5FA]'
-                          : 'bg-white dark:bg-[#0B0B0B]'
+                          : 'bg-white dark:bg-[#0F0F0F]'
                     } ${dimOnFinish ? 'opacity-35' : ''} ${
                       isWinCell
-                        ? 'ring-2 ring-offset-1 ring-offset-[#E5E8EF] dark:ring-offset-[#1F1F1C] ring-[#16A34A] dark:ring-[#4ADE80] scale-[1.04]'
+                        ? 'ring-2 ring-offset-1 ring-offset-[#E5E8EF] dark:ring-offset-[#262626] ring-[#16A34A] dark:ring-[#4ADE80] scale-[1.04]'
                         : isLast
                           ? cell === 'Y'
-                            ? 'ring-2 ring-offset-1 ring-offset-[#E5E8EF] dark:ring-offset-[#1F1F1C] ring-[#111111]/75 dark:ring-[#F3F3F1]/85'
-                            : 'ring-2 ring-offset-1 ring-offset-[#E5E8EF] dark:ring-offset-[#1F1F1C] ring-[#2563EB] dark:ring-[#60A5FA]'
+                            ? 'ring-2 ring-offset-1 ring-offset-[#E5E8EF] dark:ring-offset-[#262626] ring-[#111111]/75 dark:ring-[#F3F3F1]/85'
+                            : 'ring-2 ring-offset-1 ring-offset-[#E5E8EF] dark:ring-offset-[#262626] ring-[#2563EB] dark:ring-[#60A5FA]'
                           : ''
                     }`}
                   />
@@ -358,7 +358,7 @@ export function MiniGamesPanel({
               type="button"
               onClick={onRematch}
               disabled={disabled}
-              className="mt-2.5 sm:mt-4 min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+              className="mt-2.5 sm:mt-4 min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
             >
               {gCopy.playAgain}
             </button>
@@ -369,16 +369,16 @@ export function MiniGamesPanel({
       {game.type === 'rps' && (
         <div className="space-y-3 sm:space-y-4">
           {game.lastRoundResult && (
-            <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-[#E5E8EF]/65 dark:bg-[#0B0B0B] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-[#E5E8EF]/65 dark:bg-[#0F0F0F] flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="inline-flex items-center gap-1 font-medium text-[#111111] dark:text-[#F3F3F1]">
                   <RpsIcon choice={game.lastRoundResult.myChoice} className="w-3.5 h-3.5 shrink-0" />
                   <span>{gCopy.rpsChoices[game.lastRoundResult.myChoice]}</span>
                 </span>
-                <span className="text-[#8C8C86] text-[11px]" aria-hidden="true">
+                <span className="text-[#8C8C86] dark:text-[#737373] text-[11px]" aria-hidden="true">
                   vs
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#666662] dark:text-[#969690]">
+                <span className="inline-flex items-center gap-1 text-[#666662] dark:text-[#A1A1AA]">
                   <RpsIcon
                     choice={game.lastRoundResult.partnerChoice}
                     className="w-3.5 h-3.5 shrink-0"
@@ -392,7 +392,7 @@ export function MiniGamesPanel({
                     ? 'text-[#16A34A] dark:text-[#4ADE80]'
                     : game.lastRoundResult.outcome === 'lose'
                       ? 'text-[#DC2626] dark:text-[#F87171]'
-                      : 'text-[#666662] dark:text-[#969690]'
+                      : 'text-[#666662] dark:text-[#A1A1AA]'
                 }`}
               >
                 {game.lastRoundResult.outcome === 'win' && <Check className="w-3.5 h-3.5" />}
@@ -417,7 +417,7 @@ export function MiniGamesPanel({
                 type="button"
                 onClick={onRematch}
                 disabled={disabled}
-                className="min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                className="min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
               >
                 {gCopy.newMatch}
               </button>
@@ -435,8 +435,8 @@ export function MiniGamesPanel({
                       onClick={() => onRpsMove(choice)}
                       className={`min-h-[58px] sm:min-h-[50px] px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-colors whitespace-nowrap touch-manipulation select-none cursor-pointer ${
                         selected
-                          ? 'bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B]'
-                          : 'bg-[#E5E8EF]/75 dark:bg-[#0B0B0B] hover:bg-[#DCE1EB] dark:hover:bg-[#1C1C19] active:scale-[0.97] text-[#111111] dark:text-[#F3F3F1] disabled:opacity-45'
+                          ? 'bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F]'
+                          : 'bg-[#E5E8EF]/75 dark:bg-[#0F0F0F] hover:bg-[#DCE1EB] dark:hover:bg-[#222222] active:scale-[0.97] text-[#111111] dark:text-[#F3F3F1] disabled:opacity-45'
                       }`}
                     >
                       <RpsIcon choice={choice} className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
@@ -445,7 +445,7 @@ export function MiniGamesPanel({
                   );
                 })}
               </div>
-              <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#969690] text-center leading-snug">
+              <p className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] text-center leading-snug">
                 {game.myChoice
                   ? game.partnerSubmitted
                     ? gCopy.rpsWaitReveal

@@ -8,6 +8,7 @@ import {
   Gamepad2,
   Moon,
   MoreVertical,
+  Search,
   Send,
   SkipForward,
   Sticker,
@@ -26,7 +27,7 @@ import type {
 import type { ChatPhase } from '../hooks/useChatSocket.ts';
 import { getCopy } from '../i18n/translations.ts';
 import { isSupabaseConfigured } from '../config/supabase.ts';
-import { STICKERS, STICKER_MAP } from '../data/stickers.ts';
+import { DEFAULT_EMOJIS, GIFS, GIF_MAP, STICKERS, STICKER_MAP } from '../data/stickers.ts';
 import { GamePickerGrid } from './GamePickerGrid.tsx';
 import { MiniGamesPanel } from './MiniGamesPanel.tsx';
 import { EndedIllustration, SearchingIllustration } from './MinimalIllustrations.tsx';
@@ -54,6 +55,7 @@ interface ChatWorkspaceProps {
   onLeaveQueue: () => void;
   onSendMessage: (text: string) => void;
   onSendSticker: (stickerId: string) => void;
+  onSendGif: (gifId: string) => void;
   onSendTyping: (isTyping: boolean) => void;
   onSendPrompt: (category: PromptCategory) => void;
   onStartGame: (gameType: GameType) => void;
@@ -148,6 +150,7 @@ export function ChatWorkspace({
   onLeaveQueue,
   onSendMessage,
   onSendSticker,
+  onSendGif,
   onSendTyping,
   onSendPrompt,
   onStartGame,
@@ -165,6 +168,8 @@ export function ChatWorkspace({
   const [inputText, setInputText] = useState('');
   const [showTray, setShowTray] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
+  const [pickerTab, setPickerTab] = useState<'sticker' | 'emoji' | 'gif'>('sticker');
+  const [gifQuery, setGifQuery] = useState('');
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showOfflineNotice, setShowOfflineNotice] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -235,6 +240,7 @@ export function ChatWorkspace({
     } else {
       setShowTray(false);
       setShowStickers(false);
+      setGifQuery('');
     }
   }, [phase]);
 
@@ -285,34 +291,58 @@ export function ChatWorkspace({
     }, 1500);
   };
 
+  const handleInsertEmoji = (emoji: string) => {
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? inputText.length;
+    const end = input?.selectionEnd ?? inputText.length;
+    const nextValue = inputText.slice(0, start) + emoji + inputText.slice(end);
+    if (nextValue.length > 1000) return;
+
+    handleInputChange(nextValue);
+    window.requestAnimationFrame(() => {
+      if (inputRef.current) {
+        const caret = start + emoji.length;
+        inputRef.current.focus({ preventScroll: true });
+        inputRef.current.setSelectionRange(caret, caret);
+      }
+    });
+  };
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (phase !== 'matched' || !inputText.trim()) return;
     onSendMessage(inputText);
     setInputText('');
+    setShowStickers(false);
     onSendTyping(false);
   };
 
   return (
-    <div className="fixed inset-x-0 top-[var(--vv-top,0px)] h-[var(--vv-height,100dvh)] flex flex-col overflow-hidden bg-[#E5E8EF] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1]">
+    <div className="fixed inset-x-0 top-[var(--vv-top,0px)] h-[var(--vv-height,100dvh)] flex flex-col overflow-hidden bg-[#E5E8EF] dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1]">
       {/* Borderless Minimalist Top Bar */}
-      <header className="relative z-30 shrink-0 min-h-[56px] sm:h-16 bg-[#E5E8EF]/90 dark:bg-[#0B0B0B]/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="relative z-30 shrink-0 min-h-[56px] sm:h-16 bg-[#E5E8EF]/90 dark:bg-[#0F0F0F]/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
           <button
             type="button"
             onClick={onBackHome}
             aria-label={c.backHome}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#A1A1AA] hover:bg-white/65 dark:hover:bg-[#1A1A1A] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
 
           <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-2">
-            <span className="font-display font-bold text-sm sm:text-base tracking-tight truncate">
-              {copy.brand}
+            <span className="font-display font-bold text-sm sm:text-base tracking-tight inline-flex items-center gap-1.5 min-w-0">
+              <img
+                src={`${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}logo.png`}
+                alt=""
+                aria-hidden="true"
+                className="w-5 h-5 sm:w-[22px] sm:h-[22px] object-contain shrink-0 select-none drop-shadow-[0_1px_1px_rgba(15,23,42,0.16)] dark:drop-shadow-none"
+              />
+              <span className="truncate">{copy.brand}</span>
             </span>
             {phase === 'matched' && (
-              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#969690] truncate leading-tight">
+              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] truncate leading-tight">
                 <span className="hidden sm:inline" aria-hidden="true">
                   ·{' '}
                 </span>
@@ -322,7 +352,7 @@ export function ChatWorkspace({
               </span>
             )}
             {phase === 'queued' && (
-              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#969690] truncate leading-tight">
+              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] truncate leading-tight">
                 <span className="hidden sm:inline" aria-hidden="true">
                   ·{' '}
                 </span>
@@ -337,7 +367,7 @@ export function ChatWorkspace({
             <button
               type="button"
               onClick={onSkipChat}
-              className="min-h-[40px] px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-xl bg-white/80 dark:bg-[#161614] text-[#111111] dark:text-[#F3F3F1] hover:bg-white dark:hover:bg-[#22221F] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SkipForward className="w-3.5 h-3.5" />
               <span>{c.skip}</span>
@@ -348,7 +378,7 @@ export function ChatWorkspace({
           <div className="hidden md:flex items-center gap-2">
 
             <div
-              className="flex items-center gap-0.5 p-1 bg-white/70 dark:bg-[#161614] rounded-xl shrink-0"
+              className="flex items-center gap-0.5 p-1 bg-white/70 dark:bg-[#1A1A1A] rounded-xl shrink-0"
               role="group"
               aria-label="Language selector"
             >
@@ -358,8 +388,8 @@ export function ChatWorkspace({
                 aria-pressed={lang === 'id'}
                 className={`min-h-[30px] px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
                   lang === 'id'
-                    ? 'bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                    : 'text-[#666662] dark:text-[#969690]'
+                    ? 'bg-white dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                    : 'text-[#666662] dark:text-[#A1A1AA]'
                 }`}
               >
                 ID
@@ -370,8 +400,8 @@ export function ChatWorkspace({
                 aria-pressed={lang === 'en'}
                 className={`min-h-[30px] px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
                   lang === 'en'
-                    ? 'bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                    : 'text-[#666662] dark:text-[#969690]'
+                    ? 'bg-white dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                    : 'text-[#666662] dark:text-[#A1A1AA]'
                 }`}
               >
                 EN
@@ -382,7 +412,7 @@ export function ChatWorkspace({
               type="button"
               onClick={onToggleDark}
               aria-label={darkMode ? copy.landing.light : copy.landing.dark}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#A1A1AA] hover:bg-white/65 dark:hover:bg-[#1A1A1A] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -395,15 +425,15 @@ export function ChatWorkspace({
               onClick={() => setShowMobileMenu((v) => !v)}
               aria-label={lang === 'en' ? 'More options' : 'Opsi lainnya'}
               aria-expanded={showMobileMenu}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#969690] hover:bg-white/65 dark:hover:bg-[#161614] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#A1A1AA] hover:bg-white/65 dark:hover:bg-[#1A1A1A] hover:text-[#111111] dark:hover:text-[#F3F3F1] transition-colors shrink-0 cursor-pointer"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
 
             {showMobileMenu && (
-              <div className="absolute right-0 top-12 w-48 bg-white dark:bg-[#141412] rounded-2xl shadow-xl shadow-black/10 dark:shadow-black/50 p-2 space-y-1.5 z-50">
+              <div className="absolute right-0 top-12 w-48 bg-white dark:bg-[#1A1A1A] rounded-2xl shadow-xl shadow-black/10 dark:shadow-black/50 p-2 space-y-1.5 z-50">
                 <div
-                  className="grid grid-cols-2 gap-1 p-1 bg-[#F0F0EC] dark:bg-[#0B0B0B] rounded-xl"
+                  className="grid grid-cols-2 gap-1 p-1 bg-[#F0F0EC] dark:bg-[#0F0F0F] rounded-xl"
                   role="group"
                   aria-label="Language selector"
                 >
@@ -416,8 +446,8 @@ export function ChatWorkspace({
                     aria-pressed={lang === 'id'}
                     className={`min-h-[34px] text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                       lang === 'id'
-                        ? 'bg-white dark:bg-[#1E1E1B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                        : 'text-[#666662] dark:text-[#969690]'
+                        ? 'bg-white dark:bg-[#262626] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                        : 'text-[#666662] dark:text-[#A1A1AA]'
                     }`}
                   >
                     ID
@@ -431,8 +461,8 @@ export function ChatWorkspace({
                     aria-pressed={lang === 'en'}
                     className={`min-h-[34px] text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                       lang === 'en'
-                        ? 'bg-white dark:bg-[#1E1E1B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                        : 'text-[#666662] dark:text-[#969690]'
+                        ? 'bg-white dark:bg-[#262626] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                        : 'text-[#666662] dark:text-[#A1A1AA]'
                     }`}
                   >
                     EN
@@ -445,7 +475,7 @@ export function ChatWorkspace({
                     onToggleDark();
                     setShowMobileMenu(false);
                   }}
-                  className="w-full min-h-[40px] px-3 rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#1E1E1B] text-xs font-medium text-[#111111] dark:text-[#F3F3F1] flex items-center gap-2.5 transition-colors cursor-pointer"
+                  className="w-full min-h-[40px] px-3 rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#262626] text-xs font-medium text-[#111111] dark:text-[#F3F3F1] flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
                   {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                   <span>{darkMode ? copy.landing.light : copy.landing.dark}</span>
@@ -507,13 +537,13 @@ export function ChatWorkspace({
                     <TypingText text={queueInviteCode ? c.waitingInviteTitle : c.waitingQueueTitle} />
                   </h2>
 
-                  <p className="text-xs sm:text-sm text-[#666662] dark:text-[#969690] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#666662] dark:text-[#A1A1AA] leading-relaxed">
                     {queueInviteCode
                       ? c.waitingInviteDesc
                       : waitSeconds >= 3
                         ? lang === 'en'
                           ? 'Expanding search across all regions to connect you with anyone online.'
-                          : 'Memperluas pencarian ke semua wilayah agar langsung terhubung dengan yang sedang online.'
+                          : 'Melempar jaring ke seluruh semesta internet demi menemukan satu jiwa online yang sama-sama lagi gabut.'
                         : c.waitingQueueDesc(country, nearest)}
                   </p>
                 </div>
@@ -529,7 +559,7 @@ export function ChatWorkspace({
                           window.setTimeout(() => setCopiedInvite(false), 2000);
                         }).catch(() => {});
                       }}
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#22221F] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-white/85 dark:bg-[#1A1A1A] hover:bg-white dark:hover:bg-[#262626] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       {copiedInvite ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedInvite ? c.copiedLink : c.copyLink}</span>
@@ -538,7 +568,7 @@ export function ChatWorkspace({
                       href={`${window.location.pathname}?room=${encodeURIComponent(queueInviteCode)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>{c.openSecondTab}</span>
@@ -565,7 +595,7 @@ export function ChatWorkspace({
                   return (
                     <div
                       key={msg.id}
-                      className="mx-auto max-w-lg my-3 px-5 py-4 rounded-2xl bg-white/90 dark:bg-[#141412] text-center space-y-1.5"
+                      className="mx-auto max-w-lg my-3 px-5 py-4 rounded-2xl bg-white/90 dark:bg-[#1A1A1A] text-center space-y-1.5"
                     >
                       <p className="text-[11px] font-mono text-[#2563EB] dark:text-[#60A5FA]">
                         {msg.promptCategory ? c.promptLabels[msg.promptCategory] : ''}
@@ -579,7 +609,7 @@ export function ChatWorkspace({
                   return (
                     <p
                       key={msg.id}
-                      className="text-center text-xs text-[#666662] dark:text-[#969690] py-1"
+                      className="text-center text-xs text-[#666662] dark:text-[#A1A1AA] py-1"
                     >
                       {msg.text}
                     </p>
@@ -605,13 +635,31 @@ export function ChatWorkspace({
                   );
                 }
 
+                if (msg.kind === 'gif' && msg.gifId && GIF_MAP[msg.gifId]) {
+                  const gif = GIF_MAP[msg.gifId];
+                  const label = lang === 'en' ? gif.labelEn : gif.labelId;
+                  return (
+                    <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      <div className="p-1">
+                        <img
+                          src={gif.src}
+                          alt={label}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-28 h-28 sm:w-32 sm:h-32 object-contain select-none rounded-2xl"
+                        />
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                     <div
                       className={`max-w-[82%] sm:max-w-[75%] px-4 py-2.5 text-sm leading-relaxed break-words ${
                         isMe
-                          ? 'bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] rounded-2xl rounded-br-sm'
-                          : 'bg-white dark:bg-[#171715] text-[#111111] dark:text-[#F3F3F1] rounded-2xl rounded-bl-sm'
+                          ? 'bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] rounded-2xl rounded-br-sm'
+                          : 'bg-white dark:bg-[#1A1A1A] text-[#111111] dark:text-[#F3F3F1] rounded-2xl rounded-bl-sm'
                       }`}
                     >
                       {msg.text}
@@ -622,7 +670,7 @@ export function ChatWorkspace({
 
               {partnerTyping && phase === 'matched' && (
                 <div className="flex justify-start">
-                  <div className="px-3.5 py-2 rounded-2xl rounded-bl-sm bg-white dark:bg-[#171715] text-xs text-[#666662] dark:text-[#969690]">
+                  <div className="px-3.5 py-2 rounded-2xl rounded-bl-sm bg-white dark:bg-[#1A1A1A] text-xs text-[#666662] dark:text-[#A1A1AA]">
                     {c.typing}
                   </div>
                 </div>
@@ -639,20 +687,20 @@ export function ChatWorkspace({
                           ? c.endedDisconnected
                           : c.endedSkipped}
                     </p>
-                    <p className="text-xs text-[#666662] dark:text-[#969690]">{c.ephemeralNote}</p>
+                    <p className="text-xs text-[#666662] dark:text-[#A1A1AA]">{c.ephemeralNote}</p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
                       onClick={onRequeue}
-                      className="min-h-[44px] px-6 py-2 text-sm font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] hover:opacity-90 rounded-2xl transition-opacity whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-6 py-2 text-sm font-semibold bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] hover:opacity-90 rounded-2xl transition-opacity whitespace-nowrap cursor-pointer"
                     >
                       {c.findNew}
                     </button>
                     <button
                       type="button"
                       onClick={onBackHome}
-                      className="min-h-[44px] px-5 py-2 text-sm font-medium bg-white/85 dark:bg-[#161614] hover:bg-white dark:hover:bg-[#1F1F1C] rounded-2xl transition-colors whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-5 py-2 text-sm font-medium bg-white/85 dark:bg-[#1A1A1A] hover:bg-white dark:hover:bg-[#262626] rounded-2xl transition-colors whitespace-nowrap cursor-pointer"
                     >
                       {c.returnHome}
                     </button>
@@ -698,45 +746,165 @@ export function ChatWorkspace({
               )}
 
               {phase === 'matched' && showStickers && (
-                <div className="mx-2 sm:mx-4 mb-2 px-3 sm:px-4 py-3 rounded-2xl bg-white/85 dark:bg-[#141412]">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-[#666662] dark:text-[#969690]">
-                      {c.stickerPickerTitle}
-                    </span>
+                <div className="mx-2 sm:mx-4 mb-2 px-3 sm:px-4 py-3 rounded-2xl bg-white/85 dark:bg-[#1A1A1A]">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div
+                      className="flex items-center gap-1 p-1 bg-[#E5E8EF]/75 dark:bg-[#0F0F0F] rounded-xl"
+                      role="tablist"
+                      aria-label={c.stickerPickerTitle}
+                    >
+                      {(['sticker', 'emoji', 'gif'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          role="tab"
+                          aria-selected={pickerTab === tab}
+                          onClick={() => setPickerTab(tab)}
+                          className={`min-h-[30px] px-3 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                            pickerTab === tab
+                              ? 'bg-white dark:bg-[#262626] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                              : 'text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
+                          }`}
+                        >
+                          {c.mediaTabs[tab]}
+                        </button>
+                      ))}
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => setShowStickers(false)}
+                      onClick={() => {
+                        setShowStickers(false);
+                        setGifQuery('');
+                      }}
                       aria-label="Close stickers"
-                      className="p-1 text-[#666662] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer"
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1] hover:bg-[#E5E8EF]/70 dark:hover:bg-[#262626] transition-colors cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto no-scrollbar">
-                    {STICKERS.map((st) => {
-                      const label = lang === 'en' ? st.labelEn : st.labelId;
-                      return (
+
+                  {pickerTab === 'sticker' && (
+                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto no-scrollbar">
+                      {STICKERS.map((st) => {
+                        const label = lang === 'en' ? st.labelEn : st.labelId;
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              onSendSticker(st.id);
+                              setShowStickers(false);
+                            }}
+                            title={label}
+                            aria-label={label}
+                            className="p-1.5 rounded-xl bg-[#E5E8EF]/65 dark:bg-[#0F0F0F] hover:bg-[#E5E8EF] dark:hover:bg-[#262626] transition-transform active:scale-95 flex items-center justify-center aspect-square cursor-pointer"
+                          >
+                            <img
+                              src={st.src}
+                              alt={label}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-contain select-none"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {pickerTab === 'emoji' && (
+                    <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5 max-h-56 overflow-y-auto no-scrollbar">
+                      {DEFAULT_EMOJIS.map((emoji) => (
                         <button
-                          key={st.id}
+                          key={emoji}
                           type="button"
-                          onClick={() => {
-                            onSendSticker(st.id);
-                            setShowStickers(false);
-                          }}
-                          title={label}
-                          aria-label={label}
-                          className="p-1.5 rounded-xl bg-[#E5E8EF]/65 dark:bg-[#0B0B0B] hover:bg-[#E5E8EF] dark:hover:bg-[#1E1E1B] transition-transform active:scale-95 flex items-center justify-center aspect-square cursor-pointer"
+                          onClick={() => handleInsertEmoji(emoji)}
+                          aria-label={emoji}
+                          className="min-h-[42px] rounded-xl bg-[#E5E8EF]/55 dark:bg-[#0F0F0F] hover:bg-[#E5E8EF] dark:hover:bg-[#262626] transition-transform active:scale-90 flex items-center justify-center text-xl sm:text-2xl leading-none select-none cursor-pointer"
                         >
-                          <img
-                            src={st.src}
-                            alt={label}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain select-none"
-                          />
+                          {emoji}
                         </button>
-                      );
-                    })}
-                  </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {pickerTab === 'gif' && (
+                    <div className="space-y-2">
+                      <div className="relative flex items-center">
+                        <Search className="w-3.5 h-3.5 text-[#666662] dark:text-[#A1A1AA] absolute left-3 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={gifQuery}
+                          onChange={(e) => setGifQuery(e.target.value)}
+                          placeholder={c.gifSearchPlaceholder}
+                          className="w-full min-h-[36px] pl-8 pr-8 py-1.5 text-xs bg-[#E5E8EF]/70 dark:bg-[#0F0F0F] rounded-xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] dark:placeholder:text-[#737373] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        />
+                        {gifQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setGifQuery('')}
+                            aria-label="Clear GIF search"
+                            className="absolute right-2 p-1 text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {(() => {
+                        const q = gifQuery.trim().toLowerCase();
+                        const filteredGifs = q
+                          ? GIFS.filter(
+                              (g) =>
+                                g.labelId.toLowerCase().includes(q) ||
+                                g.labelEn.toLowerCase().includes(q) ||
+                                g.keywords.toLowerCase().includes(q),
+                            )
+                          : GIFS;
+
+                        if (filteredGifs.length === 0) {
+                          return (
+                            <p className="py-8 text-center text-xs text-[#666662] dark:text-[#A1A1AA]">
+                              {c.gifEmpty}
+                            </p>
+                          );
+                        }
+
+                        return (
+                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto no-scrollbar">
+                            {filteredGifs.map((gif) => {
+                              const label = lang === 'en' ? gif.labelEn : gif.labelId;
+                              return (
+                                <button
+                                  key={gif.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onSendGif(gif.id);
+                                    setShowStickers(false);
+                                    setGifQuery('');
+                                  }}
+                                  title={label}
+                                  aria-label={label}
+                                  className="p-2 rounded-xl bg-[#E5E8EF]/65 dark:bg-[#0F0F0F] hover:bg-[#E5E8EF] dark:hover:bg-[#262626] transition-transform active:scale-95 flex flex-col items-center justify-center gap-1 aspect-square cursor-pointer"
+                                >
+                                  <img
+                                    src={gif.src}
+                                    alt={label}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="w-12 h-12 sm:w-14 sm:h-14 object-contain select-none"
+                                  />
+                                  <span className="text-[10px] font-medium text-[#666662] dark:text-[#A1A1AA] truncate max-w-full">
+                                    {label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -752,8 +920,8 @@ export function ChatWorkspace({
                   aria-expanded={showTray}
                   className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
                     showTray
-                      ? 'bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
-                      : 'bg-white/85 dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:bg-white hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
+                      ? 'bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
+                      : 'bg-white/85 dark:bg-[#1A1A1A] text-[#666662] dark:text-[#A1A1AA] hover:bg-white dark:hover:bg-[#262626] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
                   }`}
                 >
                   <Gamepad2 className="w-4 h-4" />
@@ -770,8 +938,8 @@ export function ChatWorkspace({
                   aria-expanded={showStickers}
                   className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl transition-colors shrink-0 disabled:opacity-40 ${
                     showStickers
-                      ? 'bg-[#2563EB]/12 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
-                      : 'bg-white/85 dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:bg-white hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
+                      ? 'bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer'
+                      : 'bg-white/85 dark:bg-[#1A1A1A] text-[#666662] dark:text-[#A1A1AA] hover:bg-white dark:hover:bg-[#262626] hover:text-[#111111] dark:hover:text-[#F3F3F1] cursor-pointer disabled:cursor-default'
                   }`}
                 >
                   <Sticker className="w-4 h-4" />
@@ -790,14 +958,14 @@ export function ChatWorkspace({
                   }}
                   maxLength={1000}
                   placeholder={phase === 'matched' ? c.inputPlaceholder : c.searchingPlaceholder}
-                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-white dark:bg-[#161614] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-55"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 text-base sm:text-sm bg-white dark:bg-[#1A1A1A] rounded-2xl text-[#111111] dark:text-[#F3F3F1] placeholder:text-[#7D7D77] dark:placeholder:text-[#737373] focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-55"
                 />
 
                 <button
                   type="submit"
                   disabled={phase !== 'matched' || !inputText.trim()}
                   aria-label={c.send}
-                  className="min-h-[44px] min-w-[44px] px-3.5 sm:px-5 py-2.5 bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] hover:opacity-90 disabled:opacity-30 text-sm font-medium rounded-2xl transition-opacity inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default"
+                  className="min-h-[44px] min-w-[44px] px-3.5 sm:px-5 py-2.5 bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] hover:opacity-90 disabled:opacity-30 text-sm font-medium rounded-2xl transition-opacity inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default"
                 >
                   <Send className="w-4 h-4" />
                   <span className="hidden sm:inline">{c.send}</span>

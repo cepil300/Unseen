@@ -17,6 +17,33 @@ export const VALID_STICKER_IDS = new Set([
   'melted',
 ]);
 
+export const VALID_GIF_IDS = new Set([
+  'gif_joy',
+  'gif_rofl',
+  'gif_heart_eyes',
+  'gif_hearts',
+  'gif_sob',
+  'gif_scream',
+  'gif_mindblown',
+  'gif_thinking',
+  'gif_cool',
+  'gif_party',
+  'gif_clap',
+  'gif_thumbsup',
+  'gif_fire',
+  'gif_heart',
+  'gif_broken',
+  'gif_confetti',
+  'gif_100',
+  'gif_raise',
+  'gif_skull',
+  'gif_ghost',
+  'gif_sleep',
+  'gif_rage',
+  'gif_melt',
+  'gif_salute',
+]);
+
 export const PROMPTS: Record<PromptCategory, Record<Language, string[]>> = {
   icebreaker: {
     id: [

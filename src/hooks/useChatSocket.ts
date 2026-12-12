@@ -26,6 +26,7 @@ import {
   haversineKm,
   pickRandomPromptIndex,
   SAFE_FILTER_MESSAGE_LIMIT,
+  VALID_GIF_IDS,
   VALID_STICKER_IDS,
 } from '../lib/chatLogic.ts';
 
@@ -1081,6 +1082,33 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       .catch(() => {});
   }, []);
 
+  const sendGif = useCallback((gifId: string) => {
+    if (!VALID_GIF_IDS.has(gifId) || !roomChannelRef.current || phaseRef.current !== 'matched') {
+      return;
+    }
+
+    mySentCountRef.current += 1;
+    setBlockedReason(null);
+
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender: 'me',
+      text: gifId,
+      timestamp: Date.now(),
+      kind: 'gif',
+      gifId,
+    };
+
+    setMessages((prev) => [...prev, msg]);
+    roomChannelRef.current
+      .send({
+        type: 'broadcast',
+        event: 'chat_message',
+        payload: msg,
+      })
+      .catch(() => {});
+  }, []);
+
   const sendTyping = useCallback((isTyping: boolean) => {
     if (!roomChannelRef.current || phaseRef.current !== 'matched') return;
     roomChannelRef.current
@@ -1440,6 +1468,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     leaveQueue,
     sendMessage,
     sendSticker,
+    sendGif,
     sendTyping,
     sendPrompt,
     startGame,

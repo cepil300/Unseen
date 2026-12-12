@@ -19,11 +19,10 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(THEME_KEY);
-      if (saved === 'dark') return true;
       if (saved === 'light') return false;
-      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+      return true;
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -134,21 +133,16 @@ export default function App() {
     chat.joinQueue(country, mood, undefined, nearest, activeCoords);
   };
 
-  const handleCreateInviteRoom = () => {
-    const code = Math.random().toString(36).slice(2, 8).toUpperCase();
-    chat.joinQueue(country, mood, code, nearest, activeCoords);
-  };
-
   if (chat.banInfo && chat.banInfo.until > Date.now()) {
     const minsLeft = Math.max(1, Math.ceil((chat.banInfo.until - Date.now()) / 60000));
     return (
-      <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-[#F2F2EF] dark:bg-[#141412] rounded-3xl p-6 sm:p-8 space-y-3 text-center">
+      <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[#F2F2EF] dark:bg-[#1A1A1A] rounded-3xl p-6 sm:p-8 space-y-3 text-center">
           <h1 className="font-display text-xl font-bold text-[#DC2626] dark:text-[#F87171]">
             {copy.chat.banTitle}
           </h1>
-          <p className="text-sm text-[#666662] dark:text-[#969690]">{chat.banInfo.reason}</p>
-          <p className="text-xs font-mono text-[#666662] dark:text-[#969690]">
+          <p className="text-sm text-[#666662] dark:text-[#A1A1AA]">{chat.banInfo.reason}</p>
+          <p className="text-xs font-mono text-[#666662] dark:text-[#A1A1AA]">
             {copy.chat.banRemaining(minsLeft)}
           </p>
         </div>
@@ -181,6 +175,7 @@ export default function App() {
         onLeaveQueue={chat.leaveQueue}
         onSendMessage={chat.sendMessage}
         onSendSticker={chat.sendSticker}
+        onSendGif={chat.sendGif}
         onSendTyping={chat.sendTyping}
         onSendPrompt={chat.sendPrompt}
         onStartGame={chat.startGame}
@@ -204,7 +199,6 @@ export default function App() {
       darkMode={darkMode}
       onToggleDark={() => setDarkMode((d) => !d)}
       onStartChat={handleStartChat}
-      onCreateInviteRoom={handleCreateInviteRoom}
     />
   );
 }

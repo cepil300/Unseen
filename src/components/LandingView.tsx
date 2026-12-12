@@ -12,7 +12,6 @@ interface LandingViewProps {
   darkMode: boolean;
   onToggleDark: () => void;
   onStartChat: () => void;
-  onCreateInviteRoom: () => void;
 }
 
 type InfoTab = 'cara-kerja' | 'mini-game' | 'keamanan' | 'privasi';
@@ -25,24 +24,29 @@ export function LandingView({
   darkMode,
   onToggleDark,
   onStartChat,
-  onCreateInviteRoom,
 }: LandingViewProps) {
   const [activeInfo, setActiveInfo] = useState<InfoTab | null>(null);
   const copy = getCopy(lang);
   const infoTabs = copy.landing.infoTabs;
 
   return (
-    <div className="min-h-[100dvh] flex flex-col justify-between overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1]">
+    <div className="min-h-[100dvh] flex flex-col justify-between overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1]">
       {/* Clean 3-Zone Top Bar with Language Selector in Top Right Corner */}
       <header className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
         <a
           href="#top"
-          className="font-display text-lg font-bold tracking-tight text-[#111111] dark:text-[#F3F3F1] whitespace-nowrap shrink-0"
+          className="font-display text-lg font-bold tracking-tight text-[#111111] dark:text-[#F3F3F1] inline-flex items-center gap-2 whitespace-nowrap shrink-0"
         >
-          {copy.brand}
+          <img
+            src={`${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}logo.png`}
+            alt=""
+            aria-hidden="true"
+            className="w-6 h-6 object-contain shrink-0 select-none drop-shadow-[0_1px_1px_rgba(15,23,42,0.16)] dark:drop-shadow-none"
+          />
+          <span>{copy.brand}</span>
         </a>
 
-        <nav className="hidden md:flex items-center gap-6 text-xs sm:text-sm font-medium text-[#666662] dark:text-[#969690]">
+        <nav className="hidden md:flex items-center gap-6 text-xs sm:text-sm font-medium text-[#666662] dark:text-[#A1A1AA]">
           {(
             [
               ['cara-kerja', copy.nav.howItWorks],
@@ -64,19 +68,19 @@ export function LandingView({
 
         {/* Top Right Corner: Borderless Language Switcher */}
         <div
-          className="flex items-center gap-1 p-1 bg-[#F0F0EC] dark:bg-[#171715] rounded-xl shrink-0"
+          className="flex items-center gap-1 p-1 bg-[#F0F0EC] dark:bg-[#1A1A1A] rounded-xl shrink-0"
           role="group"
           aria-label="Language selector"
         >
-          <Languages className="w-3.5 h-3.5 text-[#666662] dark:text-[#969690] ml-1.5 mr-0.5 hidden sm:block" />
+          <Languages className="w-3.5 h-3.5 text-[#666662] dark:text-[#A1A1AA] ml-1.5 mr-0.5 hidden sm:block" />
           <button
             type="button"
             onClick={() => onChangeLang('id')}
             aria-pressed={lang === 'id'}
             className={`min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               lang === 'id'
-                ? 'bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                : 'text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
+                ? 'bg-white dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                : 'text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
             }`}
           >
             ID
@@ -87,8 +91,8 @@ export function LandingView({
             aria-pressed={lang === 'en'}
             className={`min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               lang === 'en'
-                ? 'bg-white dark:bg-[#0B0B0B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                : 'text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
+                ? 'bg-white dark:bg-[#0F0F0F] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                : 'text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
             }`}
           >
             EN
@@ -117,7 +121,7 @@ export function LandingView({
           </h1>
 
           <p
-            className="max-w-md mx-auto text-sm sm:text-base text-[#666662] dark:text-[#969690] leading-relaxed"
+            className="max-w-md mx-auto text-sm sm:text-base text-[#666662] dark:text-[#A1A1AA] leading-relaxed"
             style={{ textWrap: 'balance' }}
           >
             {copy.landing.subtitle}
@@ -129,46 +133,36 @@ export function LandingView({
               <button
                 type="button"
                 onClick={onStartChat}
-                className="w-full sm:w-auto min-w-[220px] min-h-[52px] px-9 py-3.5 bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0B0B0B] hover:opacity-90 text-sm font-semibold rounded-2xl transition-opacity inline-flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full sm:w-auto min-w-[220px] min-h-[52px] px-9 py-3.5 bg-[#111111] dark:bg-[#F3F3F1] text-[#FAFAFA] dark:text-[#0F0F0F] hover:opacity-90 text-sm font-semibold rounded-2xl transition-opacity inline-flex items-center justify-center gap-2.5 whitespace-nowrap cursor-pointer"
               >
                 <span>{copy.landing.startChat}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Nearest Toggle & Test Room Row (No Borders) */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 pt-0.5">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={nearest}
-                  onClick={onToggleNearest}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-2.5 shrink-0 transition-colors cursor-pointer ${
-                    nearest
-                      ? 'bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA]'
-                      : 'bg-[#F0F0EC] dark:bg-[#161614] text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
-                  }`}
-                >
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>{copy.landing.nearestLabel}</span>
-                  <span
-                    aria-hidden="true"
-                    className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
-                      nearest ? 'bg-[#2563EB] justify-end' : 'bg-[#D2D2CC] dark:bg-[#2E2E2A] justify-start'
-                    }`}
-                  >
-                    <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
-                  </span>
-                </button>
-              </div>
-
+            {/* Nearest Toggle (Centered) */}
+            <div className="flex items-center justify-center pt-0.5">
               <button
                 type="button"
-                onClick={onCreateInviteRoom}
-                className="text-xs text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                role="switch"
+                aria-checked={nearest}
+                onClick={onToggleNearest}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-2.5 shrink-0 transition-colors cursor-pointer ${
+                  nearest
+                    ? 'bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA]'
+                    : 'bg-[#F0F0EC] dark:bg-[#1A1A1A] text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
+                }`}
               >
-                {copy.landing.createTestRoom}
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>{copy.landing.nearestLabel}</span>
+                <span
+                  aria-hidden="true"
+                  className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                    nearest ? 'bg-[#2563EB] justify-end' : 'bg-[#D2D2CC] dark:bg-[#333333] justify-start'
+                  }`}
+                >
+                  <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                </span>
               </button>
             </div>
           </div>
@@ -176,7 +170,7 @@ export function LandingView({
       </main>
 
       {/* Quiet Single-Line Footer */}
-      <footer className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 text-xs text-[#666662] dark:text-[#969690]">
+      <footer className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 text-xs text-[#666662] dark:text-[#A1A1AA]">
         <div className="flex items-center gap-4">
           <button
             type="button"
@@ -199,7 +193,7 @@ export function LandingView({
           type="button"
           onClick={onToggleDark}
           aria-label={darkMode ? copy.landing.light : copy.landing.dark}
-          className="min-h-[36px] px-3 py-1 rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#171715] text-[#111111] dark:text-[#F3F3F1] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="min-h-[36px] px-3 py-1 rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#1A1A1A] text-[#111111] dark:text-[#F3F3F1] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           <span>{darkMode ? copy.landing.light : copy.landing.dark}</span>
@@ -215,13 +209,13 @@ export function LandingView({
           onClick={() => setActiveInfo(null)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-[#141412] rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl shadow-black/15 dark:shadow-black/50"
+            className="w-full max-w-lg bg-white dark:bg-[#1A1A1A] rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl shadow-black/15 dark:shadow-black/50"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-xl font-bold">{infoTabs[activeInfo].title}</h2>
-                <p className="text-xs text-[#666662] dark:text-[#969690] mt-1">
+                <p className="text-xs text-[#666662] dark:text-[#A1A1AA] mt-1">
                   {infoTabs[activeInfo].subtitle}
                 </p>
               </div>
@@ -229,13 +223,13 @@ export function LandingView({
                 type="button"
                 onClick={() => setActiveInfo(null)}
                 aria-label="Close"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#1E1E1B] cursor-pointer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#F0F0EC] dark:hover:bg-[#262626] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 p-1 bg-[#F0F0EC] dark:bg-[#0B0B0B] rounded-xl overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 p-1 bg-[#F0F0EC] dark:bg-[#0F0F0F] rounded-xl overflow-x-auto no-scrollbar">
               {(['cara-kerja', 'mini-game', 'keamanan', 'privasi'] as InfoTab[]).map((id) => (
                 <button
                   key={id}
@@ -243,8 +237,8 @@ export function LandingView({
                   onClick={() => setActiveInfo(id)}
                   className={`flex-1 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     activeInfo === id
-                      ? 'bg-white dark:bg-[#1E1E1B] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
-                      : 'text-[#666662] dark:text-[#969690] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
+                      ? 'bg-white dark:bg-[#262626] text-[#111111] dark:text-[#F3F3F1] shadow-xs'
+                      : 'text-[#666662] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F3F3F1]'
                   }`}
                 >
                   {infoTabs[id].tabLabel}
@@ -252,11 +246,11 @@ export function LandingView({
               ))}
             </div>
 
-            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
               {infoTabs[activeInfo].points.map((pt) => (
                 <div key={pt.heading} className="py-3.5 first:pt-1 last:pb-1 space-y-1">
                   <h3 className="text-sm font-semibold">{pt.heading}</h3>
-                  <p className="text-xs text-[#666662] dark:text-[#969690] leading-relaxed">
+                  <p className="text-xs text-[#666662] dark:text-[#A1A1AA] leading-relaxed">
                     {pt.body}
                   </p>
                 </div>
