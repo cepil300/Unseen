@@ -1,0 +1,49 @@
+name: Deploy Supabase Edge Functions
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/deploy-supabase-functions.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Verify SUPABASE_ACCESS_TOKEN secret
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "Error: Secret SUPABASE_ACCESS_TOKEN belum ditambahkan di GitHub Repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Sync GROQ_API_KEY secret (if configured in GitHub Secrets)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'ngnwneaxymxyrtiftyjk' }}
+        run: |
+          if [ -n "$GROQ_API_KEY" ]; then
+            supabase secrets set "GROQ_API_KEY=$GROQ_API_KEY" --project-ref "$PROJECT_REF"
+          fi
+
+      - name: Deploy groq-bot Edge Function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'ngnwneaxymxyrtiftyjk' }}
+        run: |
+          supabase functions deploy groq-bot --project-ref "$PROJECT_REF" --no-verify-jwt
