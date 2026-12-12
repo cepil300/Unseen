@@ -181,7 +181,6 @@ export function LandingView({
           >
             {copy.nav.howItWorks}
           </button>
-          <span className="hidden md:inline">{copy.landing.footerNote}</span>
         </div>
 
         <button
