@@ -190,6 +190,11 @@ export const TRANSLATIONS = {
         submit: 'Kirim Laporan',
       },
       socialsRevealTitle: 'Sosial Media Terbuka Bersama',
+      e2eeShort: 'Terenkripsi E2E',
+      e2eeNotice: (code?: string | null) =>
+        code
+          ? `Pesan di obrolan ini terenkripsi end-to-end (ECDH P-256 · ${code}).`
+          : 'Pesan di obrolan ini terenkripsi end-to-end.',
       banTitle: 'Akses Ditangguhkan Sementara',
       banRemaining: (mins: number) => `Sisa waktu: sekitar ${mins} menit`,
     },
@@ -426,6 +431,11 @@ export const TRANSLATIONS = {
         submit: 'Submit Report',
       },
       socialsRevealTitle: 'Socials Mutually Revealed',
+      e2eeShort: 'E2E Encrypted',
+      e2eeNotice: (code?: string | null) =>
+        code
+          ? `Messages in this chat are end-to-end encrypted (ECDH P-256 · ${code}).`
+          : 'Messages in this chat are end-to-end encrypted.',
       banTitle: 'Access Temporarily Suspended',
       banRemaining: (mins: number) => `Time remaining: about ${mins} minutes`,
     },

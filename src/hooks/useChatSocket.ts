@@ -29,6 +29,17 @@ import {
   VALID_GIF_IDS,
   VALID_STICKER_IDS,
 } from '../lib/chatLogic.ts';
+import { getCopy } from '../i18n/translations.ts';
+import {
+  decryptPayload,
+  deriveRoomAesKey,
+  deriveSafetyCode,
+  encryptPayload,
+  generateEcdhKeyPair,
+  isE2eeSupported,
+  isEncryptedEnvelope,
+  type EphemeralKeyPair,
+} from '../lib/e2ee.ts';
 
 export type ChatPhase = 'idle' | 'queued' | 'matched' | 'ended';
 
@@ -56,6 +67,7 @@ interface PendingOffer {
   promptCategory: PromptCategory;
   promptIndex: number;
   expiresAt: number;
+  keyPair: EphemeralKeyPair;
 }
 
 interface ActiveRoomInfo {
@@ -155,6 +167,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   >(null);
   const [banInfo, setBanInfo] = useState<{ until: number; reason: string } | null>(() => loadSavedBan());
   const [queueInviteCode, setQueueInviteCode] = useState<string | undefined>(undefined);
+  const [e2eeActive, setE2eeActive] = useState(false);
+  const [e2eeSafetyCode, setE2eeSafetyCode] = useState<string | null>(null);
 
   const searchParamsRef = useRef<{
     country: string;
@@ -167,9 +181,60 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
   const lastPartnerRef = useRef<{ browserId?: string; endedAt?: number }>({});
   const pendingOfferRef = useRef<PendingOffer | null>(null);
+  const offerCreatingRef = useRef<boolean>(false);
+  const acceptingOfferRef = useRef<string | null>(null);
+  const nextKeyPairPromiseRef = useRef<Promise<EphemeralKeyPair> | null>(null);
+  const roomKeyRef = useRef<{ roomId: string; key: CryptoKey } | null>(null);
+  const sendChainRef = useRef<Promise<void>>(Promise.resolve());
+  const recvChainRef = useRef<Promise<void>>(Promise.resolve());
   const activeRoomRef = useRef<ActiveRoomInfo | null>(null);
   const mySentCountRef = useRef<number>(0);
   const rpsRef = useRef<InternalRpsTracker | null>(null);
+
+  const prewarmKeyPair = useCallback(() => {
+    if (!isE2eeSupported()) return;
+    if (!nextKeyPairPromiseRef.current) {
+      nextKeyPairPromiseRef.current = generateEcdhKeyPair().catch((err) => {
+        nextKeyPairPromiseRef.current = null;
+        throw err;
+      });
+    }
+  }, []);
+
+  const acquireKeyPair = useCallback(async (): Promise<EphemeralKeyPair> => {
+    const existing = nextKeyPairPromiseRef.current;
+    nextKeyPairPromiseRef.current = null;
+    const kp = existing ? await existing : await generateEcdhKeyPair();
+    prewarmKeyPair();
+    return kp;
+  }, [prewarmKeyPair]);
+
+  const broadcastEncrypted = useCallback(
+    (
+      roomCh: RealtimeChannel | null,
+      roomId: string | undefined,
+      event: string,
+      payloadData: unknown,
+    ) => {
+      const keyEntry = roomKeyRef.current;
+      if (!roomCh || !roomId || !keyEntry || keyEntry.roomId !== roomId) return;
+      const aesKey = keyEntry.key;
+      sendChainRef.current = sendChainRef.current
+        .then(async () => {
+          if (roomChannelRef.current !== roomCh || roomKeyRef.current?.roomId !== roomId) return;
+          const envelope = await encryptPayload(aesKey, payloadData, roomId);
+          await roomCh.send({
+            type: 'broadcast',
+            event,
+            payload: { e2ee: envelope },
+          });
+        })
+        .catch(() => {
+          // Ignore transient broadcast/encryption errors
+        });
+    },
+    [],
+  );
 
   const buildLobbyPresence = useCallback(
     (statusOverride?: 'idle' | 'queued' | 'chatting'): LobbyPresence => {
@@ -222,7 +287,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       roomChannelRef.current = null;
     }
     activeRoomRef.current = null;
+    roomKeyRef.current = null;
     rpsRef.current = null;
+    setE2eeActive(false);
+    setE2eeSafetyCode(null);
   }, []);
 
   const requeueAfterPartnerLeft = useCallback(
@@ -236,6 +304,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
       cleanupRoomChannel();
       pendingOfferRef.current = null;
+      acceptingOfferRef.current = null;
+      offerCreatingRef.current = false;
 
       searchParamsRef.current = {
         ...searchParamsRef.current,
@@ -253,9 +323,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       setEndReason(reason);
       mySentCountRef.current = 0;
 
+      prewarmKeyPair();
       trackLobbyPresence('queued');
     },
-    [cleanupRoomChannel, trackLobbyPresence],
+    [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence],
   );
 
   const enterRoom = useCallback(
@@ -269,12 +340,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         coords?: GeoCoords;
       },
       openingPrompt: { category: PromptCategory; index: number },
+      e2ee: { sharedKey: CryptoKey; safetyCode: string },
     ) => {
       const supabase = getSupabaseClient();
       if (!supabase) return;
 
       cleanupRoomChannel();
       pendingOfferRef.current = null;
+      acceptingOfferRef.current = null;
+      offerCreatingRef.current = false;
 
       const myCountry = searchParamsRef.current.country || countryRef.current;
       const myCoords = searchParamsRef.current.coords;
@@ -287,10 +361,15 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         partnerCountry: partner.country,
         partnerCoords: partner.coords,
       };
+      roomKeyRef.current = { roomId, key: e2ee.sharedKey };
+      sendChainRef.current = Promise.resolve();
+      recvChainRef.current = Promise.resolve();
       mySentCountRef.current = 0;
 
       phaseRef.current = 'matched';
       setPhase('matched');
+      setE2eeActive(true);
+      setE2eeSafetyCode(e2ee.safetyCode);
       setQueueInviteCode(undefined);
       setPartnerCountry(partner.country);
       setPartnerMood(partner.mood || 'any');
@@ -307,12 +386,20 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         partnerRequested: false,
         revealed: false,
       });
+      const nowTs = Date.now();
       setMessages([
+        {
+          id: `e2ee-${roomId}`,
+          sender: 'system',
+          text: getCopy(langRef.current).chat.e2eeNotice(e2ee.safetyCode),
+          timestamp: nowTs,
+          kind: 'e2ee',
+        },
         {
           id: crypto.randomUUID(),
           sender: 'system',
           text: getPromptByIndex(openingPrompt.category, openingPrompt.index, langRef.current),
-          timestamp: Date.now(),
+          timestamp: nowTs + 1,
           kind: 'prompt',
           promptCategory: openingPrompt.category,
         },
@@ -361,200 +448,221 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         }
       });
 
-      roomCh.on('broadcast', { event: 'chat_message' }, ({ payload }) => {
+      const decryptRoomEvent = <T,>(
+        payload: unknown,
+        onDecrypted: (data: T) => void,
+      ) => {
         if (!isCurrentRoom()) return;
-        partnerEverJoined = true;
-        const msg = payload as ChatMessage;
-        if (!msg || !msg.id) return;
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === msg.id)) return prev;
-          return [...prev, { ...msg, sender: 'stranger' }];
+        const envelope = (payload as { e2ee?: unknown } | null)?.e2ee;
+        if (!isEncryptedEnvelope(envelope)) return;
+        const aesKey = e2ee.sharedKey;
+        recvChainRef.current = recvChainRef.current
+          .then(async () => {
+            if (!isCurrentRoom()) return;
+            const decrypted = await decryptPayload<T>(aesKey, envelope, roomId);
+            if (!decrypted || !isCurrentRoom()) return;
+            onDecrypted(decrypted);
+          })
+          .catch(() => {
+            // Drop malformed or tampered encrypted payloads
+          });
+      };
+
+      roomCh.on('broadcast', { event: 'chat_message' }, ({ payload }) => {
+        decryptRoomEvent<ChatMessage>(payload, (msg) => {
+          partnerEverJoined = true;
+          if (!msg || !msg.id) return;
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev, { ...msg, sender: 'stranger' }];
+          });
+          setPartnerTyping(false);
+          setBlockedReason(null);
         });
-        setPartnerTyping(false);
-        setBlockedReason(null);
       });
 
       roomCh.on('broadcast', { event: 'typing' }, ({ payload }) => {
-        if (!isCurrentRoom()) return;
-        partnerEverJoined = true;
-        const data = payload as { isTyping?: boolean };
-        setPartnerTyping(Boolean(data?.isTyping));
+        decryptRoomEvent<{ isTyping?: boolean }>(payload, (data) => {
+          partnerEverJoined = true;
+          setPartnerTyping(Boolean(data?.isTyping));
+        });
       });
 
       roomCh.on('broadcast', { event: 'prompt' }, ({ payload }) => {
-        if (!isCurrentRoom()) return;
-        partnerEverJoined = true;
-        const data = payload as {
+        decryptRoomEvent<{
           id: string;
           category: PromptCategory;
           promptIndex: number;
           timestamp: number;
-        };
-        if (!data?.id) return;
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === data.id)) return prev;
-          return [
-            ...prev,
-            {
-              id: data.id,
-              sender: 'system',
-              text: getPromptByIndex(data.category, data.promptIndex, langRef.current),
-              timestamp: data.timestamp || Date.now(),
-              kind: 'prompt',
-              promptCategory: data.category,
-            },
-          ];
+        }>(payload, (data) => {
+          partnerEverJoined = true;
+          if (!data?.id) return;
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === data.id)) return prev;
+            return [
+              ...prev,
+              {
+                id: data.id,
+                sender: 'system',
+                text: getPromptByIndex(data.category, data.promptIndex, langRef.current),
+                timestamp: data.timestamp || Date.now(),
+                kind: 'prompt',
+                promptCategory: data.category,
+              },
+            ];
+          });
         });
       });
 
       roomCh.on('broadcast', { event: 'game_start' }, ({ payload }) => {
-        if (!isCurrentRoom()) return;
-        partnerEverJoined = true;
-        const data = payload as {
+        decryptRoomEvent<{
           gameType: GameType;
           starterSessionId: string;
           messageId?: string;
           timestamp?: number;
-        };
-        if (!data?.gameType) return;
-        const starterIsMe = data.starterSessionId === sessionIdRef.current;
+        }>(payload, (data) => {
+          partnerEverJoined = true;
+          if (!data?.gameType) return;
+          const starterIsMe = data.starterSessionId === sessionIdRef.current;
 
-        if (data.gameType === 'tictactoe') {
-          const g: TicTacToeState = {
-            type: 'tictactoe',
-            board: Array(9).fill(null),
-            mySymbol: starterIsMe ? 'X' : 'O',
-            currentTurn: 'X',
-            winner: null,
-          };
-          rpsRef.current = null;
-          setActiveGame(g);
-        } else if (data.gameType === 'connect4') {
-          const g: Connect4State = {
-            type: 'connect4',
-            grid: Array.from({ length: 6 }, () => Array<'R' | 'Y' | null>(7).fill(null)),
-            myColor: starterIsMe ? 'R' : 'Y',
-            currentTurn: 'R',
-            winner: null,
-            lastMove: null,
-          };
-          rpsRef.current = null;
-          setActiveGame(g);
-        } else if (data.gameType === 'rps') {
-          const tracker: InternalRpsTracker = {
-            round: 1,
-            myScore: 0,
-            partnerScore: 0,
-            myChoice: null,
-            partnerChoice: null,
-            lastRoundResult: null,
-            matchWinner: null,
-          };
-          rpsRef.current = tracker;
-          setActiveGame({
-            type: 'rps',
-            round: 1,
-            myScore: 0,
-            partnerScore: 0,
-            myChoice: null,
-            partnerSubmitted: false,
-            lastRoundResult: null,
-            matchWinner: null,
-          });
-        }
+          if (data.gameType === 'tictactoe') {
+            const g: TicTacToeState = {
+              type: 'tictactoe',
+              board: Array(9).fill(null),
+              mySymbol: starterIsMe ? 'X' : 'O',
+              currentTurn: 'X',
+              winner: null,
+            };
+            rpsRef.current = null;
+            setActiveGame(g);
+          } else if (data.gameType === 'connect4') {
+            const g: Connect4State = {
+              type: 'connect4',
+              grid: Array.from({ length: 6 }, () => Array<'R' | 'Y' | null>(7).fill(null)),
+              myColor: starterIsMe ? 'R' : 'Y',
+              currentTurn: 'R',
+              winner: null,
+              lastMove: null,
+            };
+            rpsRef.current = null;
+            setActiveGame(g);
+          } else if (data.gameType === 'rps') {
+            const tracker: InternalRpsTracker = {
+              round: 1,
+              myScore: 0,
+              partnerScore: 0,
+              myChoice: null,
+              partnerChoice: null,
+              lastRoundResult: null,
+              matchWinner: null,
+            };
+            rpsRef.current = tracker;
+            setActiveGame({
+              type: 'rps',
+              round: 1,
+              myScore: 0,
+              partnerScore: 0,
+              myChoice: null,
+              partnerSubmitted: false,
+              lastRoundResult: null,
+              matchWinner: null,
+            });
+          }
 
-        if (data.messageId) {
-          const labels: Record<Language, Record<GameType, string>> = {
-            id: {
-              tictactoe: 'Tic-Tac-Toe',
-              connect4: 'Connect 4',
-              rps: 'Batu Gunting Kertas',
-            },
-            en: {
-              tictactoe: 'Tic-Tac-Toe',
-              connect4: 'Connect 4',
-              rps: 'Rock Paper Scissors',
-            },
-          };
-          const label = labels[langRef.current][data.gameType];
-          const text =
-            langRef.current === 'en' ? `${label} started.` : `Permainan ${label} dimulai.`;
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === data.messageId)) return prev;
-            return [
-              ...prev,
-              {
-                id: data.messageId!,
-                sender: 'system',
-                text,
-                timestamp: data.timestamp || Date.now(),
+          if (data.messageId) {
+            const labels: Record<Language, Record<GameType, string>> = {
+              id: {
+                tictactoe: 'Tic-Tac-Toe',
+                connect4: 'Connect 4',
+                rps: 'Batu Gunting Kertas',
               },
-            ];
-          });
-        }
+              en: {
+                tictactoe: 'Tic-Tac-Toe',
+                connect4: 'Connect 4',
+                rps: 'Rock Paper Scissors',
+              },
+            };
+            const label = labels[langRef.current][data.gameType];
+            const text =
+              langRef.current === 'en' ? `${label} started.` : `Permainan ${label} dimulai.`;
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === data.messageId)) return prev;
+              return [
+                ...prev,
+                {
+                  id: data.messageId!,
+                  sender: 'system',
+                  text,
+                  timestamp: data.timestamp || Date.now(),
+                },
+              ];
+            });
+          }
+        });
       });
 
       roomCh.on('broadcast', { event: 'game_move' }, ({ payload }) => {
-        if (!isCurrentRoom()) return;
-        partnerEverJoined = true;
-        const data = payload as {
+        decryptRoomEvent<{
           gameType: GameType;
           index?: number;
           col?: number;
           choice?: RpsChoice;
           round?: number;
-        };
+        }>(payload, (data) => {
+          partnerEverJoined = true;
 
-        if (data.gameType === 'tictactoe' && typeof data.index === 'number') {
-          setActiveGame((prev) => {
-            if (!prev || prev.type !== 'tictactoe' || prev.winner) return prev;
-            const partnerSymbol = prev.mySymbol === 'X' ? 'O' : 'X';
-            if (prev.currentTurn !== partnerSymbol || prev.board[data.index!] !== null) return prev;
-            const nextBoard = [...prev.board];
-            nextBoard[data.index!] = partnerSymbol;
-            return {
-              ...prev,
-              board: nextBoard,
-              winner: checkTicTacToeWinner(nextBoard),
-              currentTurn: prev.mySymbol,
-            };
-          });
-        } else if (data.gameType === 'connect4' && typeof data.col === 'number') {
-          setActiveGame((prev) => {
-            if (!prev || prev.type !== 'connect4' || prev.winner) return prev;
-            const partnerColor = prev.myColor === 'R' ? 'Y' : 'R';
-            if (prev.currentTurn !== partnerColor) return prev;
-            const nextGrid = prev.grid.map((row) => [...row]);
-            let targetRow = -1;
-            for (let r = 5; r >= 0; r--) {
-              if (nextGrid[r][data.col!] === null) {
-                targetRow = r;
-                break;
+          if (data.gameType === 'tictactoe' && typeof data.index === 'number') {
+            setActiveGame((prev) => {
+              if (!prev || prev.type !== 'tictactoe' || prev.winner) return prev;
+              const partnerSymbol = prev.mySymbol === 'X' ? 'O' : 'X';
+              if (prev.currentTurn !== partnerSymbol || prev.board[data.index!] !== null) return prev;
+              const nextBoard = [...prev.board];
+              nextBoard[data.index!] = partnerSymbol;
+              return {
+                ...prev,
+                board: nextBoard,
+                winner: checkTicTacToeWinner(nextBoard),
+                currentTurn: prev.mySymbol,
+              };
+            });
+          } else if (data.gameType === 'connect4' && typeof data.col === 'number') {
+            setActiveGame((prev) => {
+              if (!prev || prev.type !== 'connect4' || prev.winner) return prev;
+              const partnerColor = prev.myColor === 'R' ? 'Y' : 'R';
+              if (prev.currentTurn !== partnerColor) return prev;
+              const nextGrid = prev.grid.map((row) => [...row]);
+              let targetRow = -1;
+              for (let r = 5; r >= 0; r--) {
+                if (nextGrid[r][data.col!] === null) {
+                  targetRow = r;
+                  break;
+                }
               }
-            }
-            if (targetRow === -1) return prev;
-            nextGrid[targetRow][data.col!] = partnerColor;
-            return {
-              ...prev,
-              grid: nextGrid,
-              lastMove: { row: targetRow, col: data.col! },
-              winner: checkConnect4Winner(nextGrid),
-              currentTurn: prev.myColor,
-            };
-          });
-        } else if (data.gameType === 'rps' && data.choice) {
-          const tracker = rpsRef.current;
-          if (!tracker || tracker.matchWinner) return;
-          if (typeof data.round === 'number' && data.round !== tracker.round) return;
-          tracker.partnerChoice = data.choice;
-          resolveRpsRoundIfReady(tracker);
-        }
+              if (targetRow === -1) return prev;
+              nextGrid[targetRow][data.col!] = partnerColor;
+              return {
+                ...prev,
+                grid: nextGrid,
+                lastMove: { row: targetRow, col: data.col! },
+                winner: checkConnect4Winner(nextGrid),
+                currentTurn: prev.myColor,
+              };
+            });
+          } else if (data.gameType === 'rps' && data.choice) {
+            const tracker = rpsRef.current;
+            if (!tracker || tracker.matchWinner) return;
+            if (typeof data.round === 'number' && data.round !== tracker.round) return;
+            tracker.partnerChoice = data.choice;
+            resolveRpsRoundIfReady(tracker);
+          }
+        });
       });
 
-      roomCh.on('broadcast', { event: 'game_close' }, () => {
-        if (!isCurrentRoom()) return;
-        rpsRef.current = null;
-        setActiveGame(null);
+      roomCh.on('broadcast', { event: 'game_close' }, ({ payload }) => {
+        decryptRoomEvent<Record<string, unknown>>(payload, () => {
+          rpsRef.current = null;
+          setActiveGame(null);
+        });
       });
 
       roomCh.on('broadcast', { event: 'leave_room' }, ({ payload }) => {
@@ -638,7 +746,16 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
   const attemptMatch = useCallback(() => {
     const lobbyCh = lobbyChannelRef.current;
-    if (!lobbyCh || phaseRef.current !== 'queued' || activeRoomRef.current) return;
+    if (
+      !lobbyCh ||
+      phaseRef.current !== 'queued' ||
+      activeRoomRef.current ||
+      offerCreatingRef.current ||
+      acceptingOfferRef.current ||
+      !isE2eeSupported()
+    ) {
+      return;
+    }
 
     const now = Date.now();
     if (pendingOfferRef.current) {
@@ -716,40 +833,60 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
     // Strict initiator election: lexicographically smaller sessionId sends the offer
     if (sessionIdRef.current < bestCandidate.sessionId) {
-      const roomId = crypto.randomUUID();
-      const promptCategory: PromptCategory = 'icebreaker';
-      const promptIndex = pickRandomPromptIndex(promptCategory);
+      const targetCandidate = bestCandidate;
+      offerCreatingRef.current = true;
 
-      pendingOfferRef.current = {
-        roomId,
-        targetSessionId: bestCandidate.sessionId,
-        promptCategory,
-        promptIndex,
-        expiresAt: now + 2500,
-      };
+      void (async () => {
+        try {
+          const myKeys = await acquireKeyPair();
+          if (
+            phaseRef.current !== 'queued' ||
+            activeRoomRef.current ||
+            pendingOfferRef.current ||
+            acceptingOfferRef.current ||
+            lobbyChannelRef.current !== lobbyCh
+          ) {
+            return;
+          }
 
-      lobbyCh
-        .send({
-          type: 'broadcast',
-          event: 'match_offer',
-          payload: {
+          const roomId = crypto.randomUUID();
+          const promptCategory: PromptCategory = 'icebreaker';
+          const promptIndex = pickRandomPromptIndex(promptCategory);
+
+          pendingOfferRef.current = {
             roomId,
-            fromSessionId: sessionIdRef.current,
-            toSessionId: bestCandidate.sessionId,
-            browserId: browserIdRef.current,
-            country: myCountry,
-            mood: mySearch.mood || 'any',
-            coords: myCoords,
-            inviteCode: myInvite || undefined,
+            targetSessionId: targetCandidate.sessionId,
             promptCategory,
             promptIndex,
-          },
-        })
-        .catch(() => {
+            expiresAt: Date.now() + 2500,
+            keyPair: myKeys,
+          };
+
+          await lobbyCh.send({
+            type: 'broadcast',
+            event: 'match_offer',
+            payload: {
+              roomId,
+              fromSessionId: sessionIdRef.current,
+              toSessionId: targetCandidate.sessionId,
+              browserId: browserIdRef.current,
+              country: myCountry,
+              mood: mySearch.mood || 'any',
+              coords: myCoords,
+              inviteCode: myInvite || undefined,
+              promptCategory,
+              promptIndex,
+              ecdhPublicKey: myKeys.publicJwk,
+            },
+          });
+        } catch {
           pendingOfferRef.current = null;
-        });
+        } finally {
+          offerCreatingRef.current = false;
+        }
+      })();
     }
-  }, []);
+  }, [acquireKeyPair]);
 
   const attemptMatchRef = useRef(attemptMatch);
   attemptMatchRef.current = attemptMatch;
@@ -822,6 +959,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         inviteCode?: string;
         promptCategory: PromptCategory;
         promptIndex: number;
+        ecdhPublicKey?: JsonWebKey;
       };
       if (!offer || offer.toSessionId !== sessionIdRef.current) return;
 
@@ -833,7 +971,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         phaseRef.current !== 'queued' ||
         activeRoomRef.current ||
         pendingOfferRef.current ||
-        !inviteMatches
+        acceptingOfferRef.current ||
+        !inviteMatches ||
+        !offer.ecdhPublicKey ||
+        !isE2eeSupported()
       ) {
         lobbyCh
           .send({
@@ -849,34 +990,87 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         return;
       }
 
-      // Accept the offer and enter the room immediately
-      lobbyCh
-        .send({
-          type: 'broadcast',
-          event: 'match_accept',
-          payload: {
-            roomId: offer.roomId,
-            fromSessionId: sessionIdRef.current,
-            toSessionId: offer.fromSessionId,
-            browserId: browserIdRef.current,
-            country: searchParamsRef.current.country || countryRef.current,
-            mood: searchParamsRef.current.mood || 'any',
-            coords: searchParamsRef.current.coords,
-          },
-        })
-        .catch(() => {});
+      acceptingOfferRef.current = offer.roomId;
 
-      enterRoom(
-        offer.roomId,
-        {
-          sessionId: offer.fromSessionId,
-          browserId: offer.browserId,
-          country: offer.country,
-          mood: offer.mood,
-          coords: offer.coords,
-        },
-        { category: offer.promptCategory, index: offer.promptIndex },
-      );
+      void (async () => {
+        try {
+          const myKeys = await acquireKeyPair();
+          const sharedKey = await deriveRoomAesKey(
+            myKeys.keyPair.privateKey,
+            offer.ecdhPublicKey!,
+            offer.roomId,
+          );
+          const safetyCode = await deriveSafetyCode(
+            myKeys.publicJwk,
+            offer.ecdhPublicKey!,
+            offer.roomId,
+          );
+
+          if (
+            unmounted ||
+            phaseRef.current !== 'queued' ||
+            activeRoomRef.current ||
+            acceptingOfferRef.current !== offer.roomId
+          ) {
+            lobbyCh
+              .send({
+                type: 'broadcast',
+                event: 'match_decline',
+                payload: {
+                  roomId: offer.roomId,
+                  fromSessionId: sessionIdRef.current,
+                  toSessionId: offer.fromSessionId,
+                },
+              })
+              .catch(() => {});
+            return;
+          }
+
+          await lobbyCh.send({
+            type: 'broadcast',
+            event: 'match_accept',
+            payload: {
+              roomId: offer.roomId,
+              fromSessionId: sessionIdRef.current,
+              toSessionId: offer.fromSessionId,
+              browserId: browserIdRef.current,
+              country: searchParamsRef.current.country || countryRef.current,
+              mood: searchParamsRef.current.mood || 'any',
+              coords: searchParamsRef.current.coords,
+              ecdhPublicKey: myKeys.publicJwk,
+            },
+          });
+
+          enterRoom(
+            offer.roomId,
+            {
+              sessionId: offer.fromSessionId,
+              browserId: offer.browserId,
+              country: offer.country,
+              mood: offer.mood,
+              coords: offer.coords,
+            },
+            { category: offer.promptCategory, index: offer.promptIndex },
+            { sharedKey, safetyCode },
+          );
+        } catch {
+          lobbyCh
+            .send({
+              type: 'broadcast',
+              event: 'match_decline',
+              payload: {
+                roomId: offer.roomId,
+                fromSessionId: sessionIdRef.current,
+                toSessionId: offer.fromSessionId,
+              },
+            })
+            .catch(() => {});
+        } finally {
+          if (acceptingOfferRef.current === offer.roomId) {
+            acceptingOfferRef.current = null;
+          }
+        }
+      })();
     });
 
     lobbyCh.on('broadcast', { event: 'match_accept' }, ({ payload }) => {
@@ -889,22 +1083,58 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         country: string;
         mood: MoodPreference;
         coords?: GeoCoords;
+        ecdhPublicKey?: JsonWebKey;
       };
       if (!accept || accept.toSessionId !== sessionIdRef.current) return;
       const pending = pendingOfferRef.current;
       if (!pending || pending.roomId !== accept.roomId) return;
+      pendingOfferRef.current = null;
 
-      enterRoom(
-        accept.roomId,
-        {
-          sessionId: accept.fromSessionId,
-          browserId: accept.browserId,
-          country: accept.country,
-          mood: accept.mood,
-          coords: accept.coords,
-        },
-        { category: pending.promptCategory, index: pending.promptIndex },
-      );
+      if (!accept.ecdhPublicKey) return;
+      acceptingOfferRef.current = accept.roomId;
+
+      void (async () => {
+        try {
+          const sharedKey = await deriveRoomAesKey(
+            pending.keyPair.keyPair.privateKey,
+            accept.ecdhPublicKey!,
+            accept.roomId,
+          );
+          const safetyCode = await deriveSafetyCode(
+            pending.keyPair.publicJwk,
+            accept.ecdhPublicKey!,
+            accept.roomId,
+          );
+
+          if (
+            unmounted ||
+            phaseRef.current !== 'queued' ||
+            activeRoomRef.current ||
+            acceptingOfferRef.current !== accept.roomId
+          ) {
+            return;
+          }
+
+          enterRoom(
+            accept.roomId,
+            {
+              sessionId: accept.fromSessionId,
+              browserId: accept.browserId,
+              country: accept.country,
+              mood: accept.mood,
+              coords: accept.coords,
+            },
+            { category: pending.promptCategory, index: pending.promptIndex },
+            { sharedKey, safetyCode },
+          );
+        } catch {
+          // Ignore invalid partner key and continue matching
+        } finally {
+          if (acceptingOfferRef.current === accept.roomId) {
+            acceptingOfferRef.current = null;
+          }
+        }
+      })();
     });
 
     lobbyCh.on('broadcast', { event: 'match_decline' }, ({ payload }) => {
@@ -974,6 +1204,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       }
       cleanupRoomChannel();
       pendingOfferRef.current = null;
+      acceptingOfferRef.current = null;
+      offerCreatingRef.current = false;
+      prewarmKeyPair();
 
       const cleanInvite = inviteCode?.trim() || undefined;
       searchParamsRef.current = {
@@ -1007,11 +1240,13 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       trackLobbyPresence('queued');
       window.setTimeout(() => attemptMatchRef.current(), 80);
     },
-    [cleanupRoomChannel, trackLobbyPresence],
+    [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence],
   );
 
   const leaveQueue = useCallback(() => {
     pendingOfferRef.current = null;
+    acceptingOfferRef.current = null;
+    offerCreatingRef.current = false;
     searchParamsRef.current.inviteCode = undefined;
     searchParamsRef.current.queuedAt = undefined;
     phaseRef.current = 'idle';
@@ -1020,213 +1255,210 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     trackLobbyPresence('idle');
   }, [trackLobbyPresence]);
 
-  const sendMessage = useCallback((text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed || trimmed.length > 1000 || !roomChannelRef.current || phaseRef.current !== 'matched') {
-      return;
-    }
-
-    if (mySentCountRef.current < SAFE_FILTER_MESSAGE_LIMIT) {
-      const blocked = containsBlockedContactInfo(trimmed, langRef.current);
-      if (blocked) {
-        setBlockedReason(blocked);
+  const sendMessage = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      const room = activeRoomRef.current;
+      const roomCh = roomChannelRef.current;
+      if (!trimmed || trimmed.length > 1000 || !room || !roomCh || phaseRef.current !== 'matched') {
         return;
       }
-    }
 
-    mySentCountRef.current += 1;
-    setBlockedReason(null);
+      if (mySentCountRef.current < SAFE_FILTER_MESSAGE_LIMIT) {
+        const blocked = containsBlockedContactInfo(trimmed, langRef.current);
+        if (blocked) {
+          setBlockedReason(blocked);
+          return;
+        }
+      }
 
-    const msg: ChatMessage = {
-      id: crypto.randomUUID(),
-      sender: 'me',
-      text: trimmed,
-      timestamp: Date.now(),
-      kind: 'text',
-    };
+      mySentCountRef.current += 1;
+      setBlockedReason(null);
 
-    setMessages((prev) => [...prev, msg]);
-    roomChannelRef.current
-      .send({
-        type: 'broadcast',
-        event: 'chat_message',
-        payload: msg,
-      })
-      .catch(() => {});
-  }, []);
+      const msg: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: 'me',
+        text: trimmed,
+        timestamp: Date.now(),
+        kind: 'text',
+      };
 
-  const sendSticker = useCallback((stickerId: string) => {
-    if (!VALID_STICKER_IDS.has(stickerId) || !roomChannelRef.current || phaseRef.current !== 'matched') {
-      return;
-    }
+      setMessages((prev) => [...prev, msg]);
+      broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+    },
+    [broadcastEncrypted],
+  );
 
-    mySentCountRef.current += 1;
-    setBlockedReason(null);
+  const sendSticker = useCallback(
+    (stickerId: string) => {
+      const room = activeRoomRef.current;
+      const roomCh = roomChannelRef.current;
+      if (!VALID_STICKER_IDS.has(stickerId) || !room || !roomCh || phaseRef.current !== 'matched') {
+        return;
+      }
 
-    const msg: ChatMessage = {
-      id: crypto.randomUUID(),
-      sender: 'me',
-      text: stickerId,
-      timestamp: Date.now(),
-      kind: 'sticker',
-      stickerId,
-    };
+      mySentCountRef.current += 1;
+      setBlockedReason(null);
 
-    setMessages((prev) => [...prev, msg]);
-    roomChannelRef.current
-      .send({
-        type: 'broadcast',
-        event: 'chat_message',
-        payload: msg,
-      })
-      .catch(() => {});
-  }, []);
+      const msg: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: 'me',
+        text: stickerId,
+        timestamp: Date.now(),
+        kind: 'sticker',
+        stickerId,
+      };
 
-  const sendGif = useCallback((gifId: string) => {
-    if (!VALID_GIF_IDS.has(gifId) || !roomChannelRef.current || phaseRef.current !== 'matched') {
-      return;
-    }
+      setMessages((prev) => [...prev, msg]);
+      broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+    },
+    [broadcastEncrypted],
+  );
 
-    mySentCountRef.current += 1;
-    setBlockedReason(null);
+  const sendGif = useCallback(
+    (gifId: string) => {
+      const room = activeRoomRef.current;
+      const roomCh = roomChannelRef.current;
+      if (!VALID_GIF_IDS.has(gifId) || !room || !roomCh || phaseRef.current !== 'matched') {
+        return;
+      }
 
-    const msg: ChatMessage = {
-      id: crypto.randomUUID(),
-      sender: 'me',
-      text: gifId,
-      timestamp: Date.now(),
-      kind: 'gif',
-      gifId,
-    };
+      mySentCountRef.current += 1;
+      setBlockedReason(null);
 
-    setMessages((prev) => [...prev, msg]);
-    roomChannelRef.current
-      .send({
-        type: 'broadcast',
-        event: 'chat_message',
-        payload: msg,
-      })
-      .catch(() => {});
-  }, []);
+      const msg: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: 'me',
+        text: gifId,
+        timestamp: Date.now(),
+        kind: 'gif',
+        gifId,
+      };
 
-  const sendTyping = useCallback((isTyping: boolean) => {
-    if (!roomChannelRef.current || phaseRef.current !== 'matched') return;
-    roomChannelRef.current
-      .send({
-        type: 'broadcast',
-        event: 'typing',
-        payload: { isTyping },
-      })
-      .catch(() => {});
-  }, []);
+      setMessages((prev) => [...prev, msg]);
+      broadcastEncrypted(roomCh, room.roomId, 'chat_message', msg);
+    },
+    [broadcastEncrypted],
+  );
 
-  const sendPrompt = useCallback((category: PromptCategory) => {
-    if (!roomChannelRef.current || phaseRef.current !== 'matched') return;
-    const promptIndex = pickRandomPromptIndex(category);
-    const id = crypto.randomUUID();
-    const timestamp = Date.now();
+  const sendTyping = useCallback(
+    (isTyping: boolean) => {
+      const room = activeRoomRef.current;
+      const roomCh = roomChannelRef.current;
+      if (!room || !roomCh || phaseRef.current !== 'matched') return;
+      broadcastEncrypted(roomCh, room.roomId, 'typing', { isTyping });
+    },
+    [broadcastEncrypted],
+  );
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id,
-        sender: 'system',
-        text: getPromptByIndex(category, promptIndex, langRef.current),
+  const sendPrompt = useCallback(
+    (category: PromptCategory) => {
+      const room = activeRoomRef.current;
+      const roomCh = roomChannelRef.current;
+      if (!room || !roomCh || phaseRef.current !== 'matched') return;
+      const promptIndex = pickRandomPromptIndex(category);
+      const id = crypto.randomUUID();
+      const timestamp = Date.now();
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id,
+          sender: 'system',
+          text: getPromptByIndex(category, promptIndex, langRef.current),
+          timestamp,
+          kind: 'prompt',
+          promptCategory: category,
+        },
+      ]);
+
+      broadcastEncrypted(roomCh, room.roomId, 'prompt', { id, category, promptIndex, timestamp });
+    },
+    [broadcastEncrypted],
+  );
+
+  const startOrResetGame = useCallback(
+    (gameType: GameType, announce: boolean) => {
+      const room = activeRoomRef.current;
+      const roomCh = roomChannelRef.current;
+      if (!room || !roomCh || phaseRef.current !== 'matched') return;
+
+      const starterSessionId =
+        Math.random() < 0.5 ? sessionIdRef.current : room.partnerSessionId;
+      const starterIsMe = starterSessionId === sessionIdRef.current;
+
+      if (gameType === 'tictactoe') {
+        rpsRef.current = null;
+        setActiveGame({
+          type: 'tictactoe',
+          board: Array(9).fill(null),
+          mySymbol: starterIsMe ? 'X' : 'O',
+          currentTurn: 'X',
+          winner: null,
+        });
+      } else if (gameType === 'connect4') {
+        rpsRef.current = null;
+        setActiveGame({
+          type: 'connect4',
+          grid: Array.from({ length: 6 }, () => Array<'R' | 'Y' | null>(7).fill(null)),
+          myColor: starterIsMe ? 'R' : 'Y',
+          currentTurn: 'R',
+          winner: null,
+          lastMove: null,
+        });
+      } else {
+        rpsRef.current = {
+          round: 1,
+          myScore: 0,
+          partnerScore: 0,
+          myChoice: null,
+          partnerChoice: null,
+          lastRoundResult: null,
+          matchWinner: null,
+        };
+        setActiveGame({
+          type: 'rps',
+          round: 1,
+          myScore: 0,
+          partnerScore: 0,
+          myChoice: null,
+          partnerSubmitted: false,
+          lastRoundResult: null,
+          matchWinner: null,
+        });
+      }
+
+      let messageId: string | undefined;
+      const timestamp = Date.now();
+      if (announce) {
+        messageId = crypto.randomUUID();
+        const labels: Record<Language, Record<GameType, string>> = {
+          id: {
+            tictactoe: 'Tic-Tac-Toe',
+            connect4: 'Connect 4',
+            rps: 'Batu Gunting Kertas',
+          },
+          en: {
+            tictactoe: 'Tic-Tac-Toe',
+            connect4: 'Connect 4',
+            rps: 'Rock Paper Scissors',
+          },
+        };
+        const label = labels[langRef.current][gameType];
+        const text =
+          langRef.current === 'en' ? `${label} started.` : `Permainan ${label} dimulai.`;
+        setMessages((prev) => [...prev, { id: messageId!, sender: 'system', text, timestamp }]);
+      }
+
+      broadcastEncrypted(roomCh, room.roomId, 'game_start', {
+        gameType,
+        starterSessionId,
+        messageId,
         timestamp,
-        kind: 'prompt',
-        promptCategory: category,
-      },
-    ]);
-
-    roomChannelRef.current
-      .send({
-        type: 'broadcast',
-        event: 'prompt',
-        payload: { id, category, promptIndex, timestamp },
-      })
-      .catch(() => {});
-  }, []);
-
-  const startOrResetGame = useCallback((gameType: GameType, announce: boolean) => {
-    const room = activeRoomRef.current;
-    const roomCh = roomChannelRef.current;
-    if (!room || !roomCh || phaseRef.current !== 'matched') return;
-
-    const starterSessionId =
-      Math.random() < 0.5 ? sessionIdRef.current : room.partnerSessionId;
-    const starterIsMe = starterSessionId === sessionIdRef.current;
-
-    if (gameType === 'tictactoe') {
-      rpsRef.current = null;
-      setActiveGame({
-        type: 'tictactoe',
-        board: Array(9).fill(null),
-        mySymbol: starterIsMe ? 'X' : 'O',
-        currentTurn: 'X',
-        winner: null,
       });
-    } else if (gameType === 'connect4') {
-      rpsRef.current = null;
-      setActiveGame({
-        type: 'connect4',
-        grid: Array.from({ length: 6 }, () => Array<'R' | 'Y' | null>(7).fill(null)),
-        myColor: starterIsMe ? 'R' : 'Y',
-        currentTurn: 'R',
-        winner: null,
-        lastMove: null,
-      });
-    } else {
-      rpsRef.current = {
-        round: 1,
-        myScore: 0,
-        partnerScore: 0,
-        myChoice: null,
-        partnerChoice: null,
-        lastRoundResult: null,
-        matchWinner: null,
-      };
-      setActiveGame({
-        type: 'rps',
-        round: 1,
-        myScore: 0,
-        partnerScore: 0,
-        myChoice: null,
-        partnerSubmitted: false,
-        lastRoundResult: null,
-        matchWinner: null,
-      });
-    }
-
-    let messageId: string | undefined;
-    const timestamp = Date.now();
-    if (announce) {
-      messageId = crypto.randomUUID();
-      const labels: Record<Language, Record<GameType, string>> = {
-        id: {
-          tictactoe: 'Tic-Tac-Toe',
-          connect4: 'Connect 4',
-          rps: 'Batu Gunting Kertas',
-        },
-        en: {
-          tictactoe: 'Tic-Tac-Toe',
-          connect4: 'Connect 4',
-          rps: 'Rock Paper Scissors',
-        },
-      };
-      const label = labels[langRef.current][gameType];
-      const text =
-        langRef.current === 'en' ? `${label} started.` : `Permainan ${label} dimulai.`;
-      setMessages((prev) => [...prev, { id: messageId!, sender: 'system', text, timestamp }]);
-    }
-
-    roomCh
-      .send({
-        type: 'broadcast',
-        event: 'game_start',
-        payload: { gameType, starterSessionId, messageId, timestamp },
-      })
-      .catch(() => {});
-  }, []);
+    },
+    [broadcastEncrypted],
+  );
 
   const startGame = useCallback(
     (gameType: GameType) => {
@@ -1235,78 +1467,82 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     [startOrResetGame],
   );
 
-  const makeTicTacToeMove = useCallback((index: number) => {
-    const g = activeGameRef.current;
-    if (!g || g.type !== 'tictactoe' || g.winner || g.currentTurn !== g.mySymbol) return;
-    if (index < 0 || index > 8 || g.board[index] !== null) return;
+  const makeTicTacToeMove = useCallback(
+    (index: number) => {
+      const g = activeGameRef.current;
+      const room = activeRoomRef.current;
+      if (!g || g.type !== 'tictactoe' || g.winner || g.currentTurn !== g.mySymbol || !room) return;
+      if (index < 0 || index > 8 || g.board[index] !== null) return;
 
-    const nextBoard = [...g.board];
-    nextBoard[index] = g.mySymbol;
-    setActiveGame({
-      ...g,
-      board: nextBoard,
-      winner: checkTicTacToeWinner(nextBoard),
-      currentTurn: g.mySymbol === 'X' ? 'O' : 'X',
-    });
+      const nextBoard = [...g.board];
+      nextBoard[index] = g.mySymbol;
+      setActiveGame({
+        ...g,
+        board: nextBoard,
+        winner: checkTicTacToeWinner(nextBoard),
+        currentTurn: g.mySymbol === 'X' ? 'O' : 'X',
+      });
 
-    roomChannelRef.current
-      ?.send({
-        type: 'broadcast',
-        event: 'game_move',
-        payload: { gameType: 'tictactoe', index },
-      })
-      .catch(() => {});
-  }, []);
+      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
+        gameType: 'tictactoe',
+        index,
+      });
+    },
+    [broadcastEncrypted],
+  );
 
-  const makeConnect4Move = useCallback((col: number) => {
-    const g = activeGameRef.current;
-    if (!g || g.type !== 'connect4' || g.winner || g.currentTurn !== g.myColor) return;
-    if (col < 0 || col > 6) return;
+  const makeConnect4Move = useCallback(
+    (col: number) => {
+      const g = activeGameRef.current;
+      const room = activeRoomRef.current;
+      if (!g || g.type !== 'connect4' || g.winner || g.currentTurn !== g.myColor || !room) return;
+      if (col < 0 || col > 6) return;
 
-    const nextGrid = g.grid.map((row) => [...row]);
-    let targetRow = -1;
-    for (let r = 5; r >= 0; r--) {
-      if (nextGrid[r][col] === null) {
-        targetRow = r;
-        break;
+      const nextGrid = g.grid.map((row) => [...row]);
+      let targetRow = -1;
+      for (let r = 5; r >= 0; r--) {
+        if (nextGrid[r][col] === null) {
+          targetRow = r;
+          break;
+        }
       }
-    }
-    if (targetRow === -1) return;
+      if (targetRow === -1) return;
 
-    nextGrid[targetRow][col] = g.myColor;
-    setActiveGame({
-      ...g,
-      grid: nextGrid,
-      lastMove: { row: targetRow, col },
-      winner: checkConnect4Winner(nextGrid),
-      currentTurn: g.myColor === 'R' ? 'Y' : 'R',
-    });
+      nextGrid[targetRow][col] = g.myColor;
+      setActiveGame({
+        ...g,
+        grid: nextGrid,
+        lastMove: { row: targetRow, col },
+        winner: checkConnect4Winner(nextGrid),
+        currentTurn: g.myColor === 'R' ? 'Y' : 'R',
+      });
 
-    roomChannelRef.current
-      ?.send({
-        type: 'broadcast',
-        event: 'game_move',
-        payload: { gameType: 'connect4', col },
-      })
-      .catch(() => {});
-  }, []);
+      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
+        gameType: 'connect4',
+        col,
+      });
+    },
+    [broadcastEncrypted],
+  );
 
-  const makeRpsMove = useCallback((choice: RpsChoice) => {
-    const tracker = rpsRef.current;
-    if (!tracker || tracker.matchWinner) return;
-    const currentRound = tracker.round;
-    tracker.myChoice = choice;
+  const makeRpsMove = useCallback(
+    (choice: RpsChoice) => {
+      const tracker = rpsRef.current;
+      const room = activeRoomRef.current;
+      if (!tracker || tracker.matchWinner || !room) return;
+      const currentRound = tracker.round;
+      tracker.myChoice = choice;
 
-    roomChannelRef.current
-      ?.send({
-        type: 'broadcast',
-        event: 'game_move',
-        payload: { gameType: 'rps', choice, round: currentRound },
-      })
-      .catch(() => {});
+      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_move', {
+        gameType: 'rps',
+        choice,
+        round: currentRound,
+      });
 
-    resolveRpsRoundIfReady(tracker);
-  }, []);
+      resolveRpsRoundIfReady(tracker);
+    },
+    [broadcastEncrypted],
+  );
 
   const rematchGame = useCallback(() => {
     const g = activeGameRef.current;
@@ -1315,16 +1551,13 @@ export function useChatSocket(initialCountry: string, lang: Language) {
   }, [startOrResetGame]);
 
   const closeGame = useCallback(() => {
+    const room = activeRoomRef.current;
     rpsRef.current = null;
     setActiveGame(null);
-    roomChannelRef.current
-      ?.send({
-        type: 'broadcast',
-        event: 'game_close',
-        payload: {},
-      })
-      .catch(() => {});
-  }, []);
+    if (room) {
+      broadcastEncrypted(roomChannelRef.current, room.roomId, 'game_close', {});
+    }
+  }, [broadcastEncrypted]);
 
   const submitSocial = useCallback((_platform: string, _handle: string) => {
     // Handled locally if enabled
@@ -1348,6 +1581,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
     cleanupRoomChannel();
     pendingOfferRef.current = null;
+    acceptingOfferRef.current = null;
+    offerCreatingRef.current = false;
+    prewarmKeyPair();
     searchParamsRef.current = {
       ...searchParamsRef.current,
       inviteCode: undefined,
@@ -1367,7 +1603,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
     trackLobbyPresence('queued');
     window.setTimeout(() => attemptMatchRef.current(), 80);
-  }, [cleanupRoomChannel, trackLobbyPresence]);
+  }, [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence]);
 
   const reportPartner = useCallback(
     (reason: string) => {
@@ -1393,6 +1629,9 @@ export function useChatSocket(initialCountry: string, lang: Language) {
 
       cleanupRoomChannel();
       pendingOfferRef.current = null;
+      acceptingOfferRef.current = null;
+      offerCreatingRef.current = false;
+      prewarmKeyPair();
       searchParamsRef.current = {
         ...searchParamsRef.current,
         inviteCode: undefined,
@@ -1413,7 +1652,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       trackLobbyPresence('queued');
       window.setTimeout(() => attemptMatchRef.current(), 80);
     },
-    [cleanupRoomChannel, trackLobbyPresence],
+    [cleanupRoomChannel, prewarmKeyPair, trackLobbyPresence],
   );
 
   const resetToIdle = useCallback(() => {
@@ -1435,6 +1674,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     }
     cleanupRoomChannel();
     pendingOfferRef.current = null;
+    acceptingOfferRef.current = null;
+    offerCreatingRef.current = false;
     searchParamsRef.current.inviteCode = undefined;
     searchParamsRef.current.queuedAt = undefined;
     phaseRef.current = 'idle';
@@ -1455,6 +1696,8 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     partnerCountry,
     partnerMood,
     partnerDistanceKm,
+    e2eeActive,
+    e2eeSafetyCode,
     messages,
     partnerTyping,
     activeGame,

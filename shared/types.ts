@@ -13,7 +13,7 @@ export interface ChatMessage {
   sender: 'me' | 'stranger' | 'system';
   text: string;
   timestamp: number;
-  kind?: 'text' | 'prompt' | 'socials_reveal' | 'warning' | 'sticker' | 'gif';
+  kind?: 'text' | 'prompt' | 'socials_reveal' | 'warning' | 'sticker' | 'gif' | 'e2ee';
   stickerId?: string;
   gifId?: string;
   promptCategory?: PromptCategory;

@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   Gamepad2,
+  Lock,
   Moon,
   MoreVertical,
   Search,
@@ -42,6 +43,8 @@ interface ChatWorkspaceProps {
   stats: ServerStats;
   partnerCountry: string;
   partnerDistanceKm: number | null;
+  e2eeActive: boolean;
+  e2eeSafetyCode: string | null;
   messages: ChatMessage[];
   partnerTyping: boolean;
   activeGame: ActiveGameState | null;
@@ -137,6 +140,8 @@ export function ChatWorkspace({
   stats,
   partnerCountry,
   partnerDistanceKm,
+  e2eeActive,
+  e2eeSafetyCode,
   messages,
   partnerTyping,
   activeGame,
@@ -342,13 +347,27 @@ export function ChatWorkspace({
               <span className="truncate">{copy.brand}</span>
             </span>
             {phase === 'matched' && (
-              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] truncate leading-tight">
+              <span className="text-[11px] sm:text-xs text-[#666662] dark:text-[#A1A1AA] truncate leading-tight inline-flex items-center gap-1">
                 <span className="hidden sm:inline" aria-hidden="true">
                   ·{' '}
                 </span>
-                {partnerCountry}
-                <span aria-hidden="true"> · </span>
-                {partnerDistanceKm !== null ? c.approxKm(partnerDistanceKm) : c.sameCountry}
+                <span>
+                  {partnerCountry}
+                  <span aria-hidden="true"> · </span>
+                  {partnerDistanceKm !== null ? c.approxKm(partnerDistanceKm) : c.sameCountry}
+                </span>
+                {e2eeActive && (
+                  <span
+                    title={c.e2eeNotice(e2eeSafetyCode)}
+                    className="inline-flex items-center gap-1 text-[#16A34A] dark:text-[#4ADE80] shrink-0"
+                  >
+                    <span aria-hidden="true" className="text-[#666662] dark:text-[#A1A1AA]">
+                      ·
+                    </span>
+                    <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline font-medium">{c.e2eeShort}</span>
+                  </span>
+                )}
               </span>
             )}
             {phase === 'queued' && (
@@ -601,6 +620,18 @@ export function ChatWorkspace({
                         {msg.promptCategory ? c.promptLabels[msg.promptCategory] : ''}
                       </p>
                       <p className="text-sm sm:text-base font-medium leading-snug">{msg.text}</p>
+                    </div>
+                  );
+                }
+
+                if (msg.kind === 'e2ee') {
+                  return (
+                    <div
+                      key={msg.id}
+                      className="flex items-center justify-center gap-1.5 text-center text-[11px] text-[#666662] dark:text-[#A1A1AA] py-1"
+                    >
+                      <Lock className="w-3 h-3 text-[#16A34A] dark:text-[#4ADE80] shrink-0" aria-hidden="true" />
+                      <span>{msg.text}</span>
                     </div>
                   );
                 }

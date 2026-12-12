@@ -162,6 +162,8 @@ export default function App() {
         stats={chat.stats}
         partnerCountry={chat.partnerCountry}
         partnerDistanceKm={chat.partnerDistanceKm}
+        e2eeActive={chat.e2eeActive}
+        e2eeSafetyCode={chat.e2eeSafetyCode}
         messages={chat.messages}
         partnerTyping={chat.partnerTyping}
         activeGame={chat.activeGame}
