@@ -17,7 +17,7 @@ import type {
   SocialSwapStatus,
   TicTacToeState,
 } from '../../shared/types.ts';
-import { getSupabaseClient } from '../config/supabase.ts';
+import { getSupabaseClient, SUPABASE_ANON_KEY } from '../config/supabase.ts';
 import {
   checkConnect4Winner,
   checkTicTacToeWinner,
@@ -50,6 +50,24 @@ const BROWSER_ID_KEY = 'duaasing_browser_id';
 const BAN_KEY = 'duaasing_ban';
 const BOT_API_BASE = (import.meta.env.VITE_BOT_API_URL || '').trim().replace(/\/+$/, '');
 const botApiUrl = (path: string) => `${BOT_API_BASE}${path}`;
+const BOT_SUPABASE_ANON_KEY = (
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
+  SUPABASE_ANON_KEY ||
+  ''
+)
+  .trim()
+  .replace(/^['"]|['"]$/g, '');
+
+function getBotApiHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (BOT_SUPABASE_ANON_KEY) {
+    headers.Authorization = `Bearer ${BOT_SUPABASE_ANON_KEY}`;
+    headers.apikey = BOT_SUPABASE_ANON_KEY;
+  }
+  return headers;
+}
 
 interface LobbyPresence {
   sessionId: string;
@@ -83,6 +101,7 @@ interface ActiveRoomInfo {
   partnerCoords?: GeoCoords;
   isBot?: boolean;
   botSessionId?: string;
+  botSessionState?: unknown;
 }
 
 interface ActiveSessionTracker {
@@ -438,7 +457,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
     if (prevRoom?.isBot && prevRoom.botSessionId) {
       fetch(botApiUrl('/api/bot/end'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getBotApiHeaders(),
         body: JSON.stringify({ sessionId: prevRoom.botSessionId }),
       }).catch(() => {});
     }
@@ -670,7 +689,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
           if (isTextMsg && maybeForeign) {
             void fetch(botApiUrl('/api/translate'), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: getBotApiHeaders(),
               body: JSON.stringify({ texts: [msg.text], targetLang }),
             })
               .then((r) => (r.ok ? r.json() : null))
@@ -1102,10 +1121,11 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         try {
           const res = await fetch(botApiUrl('/api/bot/reply'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getBotApiHeaders(),
             signal: controller.signal,
             body: JSON.stringify({
               sessionId: botSessionId,
+              sessionState: activeRoomRef.current?.botSessionState,
               userLang: langRef.current,
               history: messagesRef.current.slice(-18).map((m) => ({
                 sender: m.sender,
@@ -1137,6 +1157,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             stickerId?: string;
             shouldLeave?: boolean;
             emotion?: { mood?: string; energy?: number };
+            sessionState?: unknown;
           };
 
           if (
@@ -1145,6 +1166,10 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             activeRoomRef.current?.botSessionId !== botSessionId
           ) {
             return;
+          }
+
+          if (data.sessionState !== undefined && activeRoomRef.current) {
+            activeRoomRef.current.botSessionState = data.sessionState;
           }
 
           const replyBubbles = Array.isArray(data.bubbles)
@@ -1292,6 +1317,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
       partnerDistanceKm: number | null;
       partnerCoords: GeoCoords;
       initialOpener: { text: string; translatedText?: string } | null;
+      sessionState?: unknown;
     }) => {
       clearBotFallbackTimer();
       cleanupRoomChannel();
@@ -1312,6 +1338,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
         partnerCoords: botData.partnerCoords,
         isBot: true,
         botSessionId: botData.sessionId,
+        botSessionState: botData.sessionState,
       };
       sessionTrackerRef.current = {
         roomId,
@@ -1961,7 +1988,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
             try {
               const res = await fetch(botApiUrl('/api/bot/start'), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getBotApiHeaders(),
                 body: JSON.stringify({
                   userCountry: searchParamsRef.current.country || countryRef.current,
                   userCoords: searchParamsRef.current.coords,
@@ -1975,6 +2002,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
                 partnerDistanceKm: number | null;
                 partnerCoords: GeoCoords;
                 initialOpener: { text: string; translatedText?: string } | null;
+                sessionState?: unknown;
               };
               if (
                 phaseRef.current !== 'queued' ||
@@ -1984,7 +2012,7 @@ export function useChatSocket(initialCountry: string, lang: Language) {
               ) {
                 fetch(botApiUrl('/api/bot/end'), {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: getBotApiHeaders(),
                   body: JSON.stringify({ sessionId: botData.sessionId }),
                 }).catch(() => {});
                 return;

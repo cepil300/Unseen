@@ -22,6 +22,8 @@ const rawAnonKey =
   normalizeKey(import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
   DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
+export const SUPABASE_ANON_KEY = rawAnonKey;
+
 let clientInstance: SupabaseClient | null = null;
 
 export function isSupabaseConfigured(): boolean {
