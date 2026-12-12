@@ -38,7 +38,7 @@ jobs:
           PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'ngnwneaxymxyrtiftyjk' }}
         run: |
           if [ -n "$GROQ_API_KEY" ]; then
-            supabase secrets set "GROQ_API_KEY=$GROQ_API_KEY" --project-ref "$PROJECT_REF"
+            supabase secrets set "GROQ_API_KEY=$GROQ_API_KEY" --remote="$PROJECT_REF" --yes
           fi
 
       - name: Deploy groq-bot Edge Function
@@ -46,4 +46,4 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'ngnwneaxymxyrtiftyjk' }}
         run: |
-          supabase functions deploy groq-bot --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy groq-bot --remote="$PROJECT_REF" --no-verify-jwt --yes
